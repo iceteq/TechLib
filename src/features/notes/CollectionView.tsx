@@ -35,8 +35,10 @@ interface CollectionViewProps {
   showTypeChip: boolean;
   showStock: boolean;
   onOpenNote: (noteId: string) => void;
-  /** Toast host: part number was copied from a collection card title. */
-  onPartNumberCopied?: (partNumber: string) => void;
+  /** Toast / marker host: part number was copied from a collection card title. */
+  onPartNumberCopied?: (noteId: string, partNumber: string) => void;
+  /** Note id of the latest part number copied this session. */
+  lastCopiedNoteId?: string | null;
   onChangeQuantity: (noteId: string, quantity: number) => void;
   onRemove: (noteId: string) => void;
   onClear: () => void;
@@ -60,6 +62,7 @@ export function CollectionView({
   showStock,
   onOpenNote,
   onPartNumberCopied,
+  lastCopiedNoteId = null,
   onChangeQuantity,
   onRemove,
   onClear,
@@ -161,6 +164,7 @@ export function CollectionView({
                     showStock={showStock}
                     onOpen={onOpenNote}
                     onPartNumberCopied={onPartNumberCopied}
+                    partNumberCopied={lastCopiedNoteId === note.id}
                     onToggleSelect={() => {}}
                     onEnterSelect={() => {}}
                     onRangeSelect={() => {}}

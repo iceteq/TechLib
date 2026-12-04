@@ -413,6 +413,8 @@ export default function App({ session }: { session: Session | null }) {
   const [createDefaults, setCreateDefaults] = useState(loadCreateDefaults);
   const [openedAtById, setOpenedAtById] = useState(loadRecentOpens);
   const [notice, setNotice] = useState<string | null>(null);
+  /** Latest wall/collection card whose part number was copied this session. */
+  const [lastCopiedNoteId, setLastCopiedNoteId] = useState<string | null>(null);
 
   function updateViewPrefs(next: typeof viewPrefs) {
     setViewPrefs(next);
@@ -2523,7 +2525,11 @@ export default function App({ session }: { session: Session | null }) {
           showTypeChip={viewPrefs.typeChip}
           showStock={viewPrefs.stock}
           onOpenNote={openNote}
-          onPartNumberCopied={() => setNotice('Part number copied')}
+          onPartNumberCopied={(noteId) => {
+            setLastCopiedNoteId(noteId);
+            setNotice('Part number copied');
+          }}
+          lastCopiedNoteId={lastCopiedNoteId}
           onChangeQuantity={(noteId, quantity) =>
             void handleCartQuantity(noteId, quantity)
           }
@@ -2628,7 +2634,11 @@ export default function App({ session }: { session: Session | null }) {
           }}
           relatedCountByNoteId={relatedCountByNoteId}
           onShowRelated={showRelatedForNote}
-          onPartNumberCopied={() => setNotice('Part number copied')}
+          onPartNumberCopied={(noteId) => {
+            setLastCopiedNoteId(noteId);
+            setNotice('Part number copied');
+          }}
+          lastCopiedNoteId={lastCopiedNoteId}
           onRequestWallImageUrl={(imageId) => {
             store.prioritizeWallImages([imageId]);
           }}

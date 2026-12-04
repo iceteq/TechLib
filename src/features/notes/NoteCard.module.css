@@ -407,6 +407,16 @@
   border-radius: 0.2rem;
 }
 
+.copiedMark {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.12rem;
+  color: var(--accent);
+  opacity: 0.9;
+}
+
 @media (hover: hover) and (pointer: fine) {
   .titleCopyable:hover {
     color: var(--accent);

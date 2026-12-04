@@ -9,6 +9,7 @@ import {
 import {
   Camera,
   Check,
+  ClipboardCheck,
   ImagePlus,
   Minus,
   Plus,
@@ -202,8 +203,10 @@ interface NoteCardProps {
   /** Notes sharing this part number (incl. self). Show when > 1. */
   relatedCount?: number;
   onShowRelated?: (noteId: string) => void;
-  /** After tapping the part number copies it (host shows a toast). */
-  onPartNumberCopied?: (partNumber: string) => void;
+  /** After tapping the part number copies it (host shows a toast / marker). */
+  onPartNumberCopied?: (noteId: string, partNumber: string) => void;
+  /** True when this card is the latest part number copied in this session. */
+  partNumberCopied?: boolean;
   /** Eager-load wall thumbs for above-the-fold cards. */
   priorityImage?: boolean;
   /** Ask the store to sign this image next (viewport-visible, still waiting). */
@@ -258,6 +261,7 @@ export const NoteCard = memo(function NoteCard({
   relatedCount = 0,
   onShowRelated,
   onPartNumberCopied,
+  partNumberCopied = false,
   priorityImage = false,
   onRequestWallImageUrl,
   imagePending = false,
@@ -297,7 +301,7 @@ export const NoteCard = memo(function NoteCard({
     e.preventDefault();
     try {
       await navigator.clipboard.writeText(partNumber);
-      onPartNumberCopied?.(partNumber);
+      onPartNumberCopied?.(note.id, partNumber);
     } catch {
       // Clipboard may be blocked; leave UI unchanged.
     }
@@ -675,6 +679,15 @@ export const NoteCard = memo(function NoteCard({
                   {formatNoteAge(note.createdAt)}
                 </time>
               </div>
+            )}
+            {partNumberCopied && (
+              <span
+                className={styles.copiedMark}
+                title="Copied"
+                aria-label="Copied"
+              >
+                <ClipboardCheck size={15} strokeWidth={2} aria-hidden />
+              </span>
             )}
           </div>
           {(showTypeChip || !noteType || showStock) && (

@@ -184,8 +184,10 @@ interface NoteGridProps {
   /** Family size by note id (same part number). */
   relatedCountByNoteId?: Record<string, number>;
   onShowRelated?: (noteId: string) => void;
-  /** Toast host: part number was copied from a wall card title. */
-  onPartNumberCopied?: (partNumber: string) => void;
+  /** Toast / marker host: part number was copied from a wall card title. */
+  onPartNumberCopied?: (noteId: string, partNumber: string) => void;
+  /** Note id of the latest part number copied this session. */
+  lastCopiedNoteId?: string | null;
   /** Prioritize signing wall preview URLs for viewport-visible images. */
   onRequestWallImageUrl?: (imageId: string) => void;
   /** Bump to clear selection after sidebar drop-assign. */
@@ -262,6 +264,7 @@ export function NoteGrid({
   relatedCountByNoteId = {},
   onShowRelated,
   onPartNumberCopied,
+  lastCopiedNoteId = null,
   onRequestWallImageUrl,
   selectionClearNonce = 0,
   onNotesDragStart,
@@ -1027,6 +1030,7 @@ export function NoteGrid({
                       relatedCount={relatedCountByNoteId[note.id] ?? 0}
                       onShowRelated={onShowRelated}
                       onPartNumberCopied={onPartNumberCopied}
+                      partNumberCopied={lastCopiedNoteId === note.id}
                       priorityImage={priorityImageIds.has(note.id)}
                       onRequestWallImageUrl={onRequestWallImageUrl}
                       imagePending={
@@ -1150,6 +1154,7 @@ export function NoteGrid({
               relatedCount={relatedCountByNoteId[note.id] ?? 0}
               onShowRelated={onShowRelated}
               onPartNumberCopied={onPartNumberCopied}
+              partNumberCopied={lastCopiedNoteId === note.id}
               priorityImage={priorityImageIds.has(note.id)}
               onRequestWallImageUrl={onRequestWallImageUrl}
               imagePending={
