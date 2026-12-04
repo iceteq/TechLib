@@ -660,13 +660,13 @@ export const NoteCard = memo(function NoteCard({
                 type="button"
                 className={styles.relatedBtn}
                 title={`Show all ${relatedCount} notes with this part number`}
-                aria-label={`${relatedCount} related notes with same part number`}
+                aria-label={`${relatedCount} notes with the same part number`}
                 onClick={(e) => {
                   e.stopPropagation();
                   onShowRelated(note.id);
                 }}
               >
-                {relatedCount} related
+                ×{relatedCount}
               </button>
             )}
             {showAge && (
