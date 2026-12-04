@@ -11,7 +11,6 @@ import {
   Check,
   ClipboardCheck,
   ImagePlus,
-  Layers,
   Minus,
   Plus,
 } from 'lucide-react';
@@ -517,8 +516,7 @@ export const NoteCard = memo(function NoteCard({
               title={`In collection ×${cartQuantity}`}
               aria-label={`In collection, quantity ${cartQuantity}`}
             >
-              <Layers size={11} strokeWidth={2.4} aria-hidden />
-              <span className={styles.collectionBadgeQty}>{cartQuantity}</span>
+              {cartQuantity}
             </span>
           )}
           {note.pinned && (
