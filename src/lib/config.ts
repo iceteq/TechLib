@@ -1,5 +1,5 @@
-/** How many images peek on the wall card (2 enables the split collage). */
-export const NOTE_PREVIEW_IMAGE_LIMIT = 2;
+/** How many images peek on the wall card (1 = single hero; 2+ enables split collage). */
+export const NOTE_PREVIEW_IMAGE_LIMIT = 1;
 
 export const APP_NAME = 'TechLib';
 

@@ -478,7 +478,7 @@ async function hydrateRows(
  * Viewport / near-viewport paths are signed before the rest of the wall.
  */
 const WALL_URL_SIGN_BATCH = 24;
-/** First paint: roughly one screen of card previews (1–2 images each). */
+/** First paint: roughly one screen of card previews (one image each by default). */
 const WALL_VIEWPORT_FIRST_PATHS = 24;
 
 type WallSignState = {
