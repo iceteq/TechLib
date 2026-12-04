@@ -11,6 +11,7 @@ import {
   Check,
   ClipboardCheck,
   ImagePlus,
+  Layers,
   Minus,
   Plus,
 } from 'lucide-react';
@@ -498,7 +499,7 @@ export const NoteCard = memo(function NoteCard({
         </span>
       )}
 
-      {(note.pinned || (SHOW_SORTED && sorted)) && (
+      {(note.pinned || inCollection || (SHOW_SORTED && sorted)) && (
         <div className={styles.badges}>
           {SHOW_SORTED && sorted && (
             <span
@@ -507,6 +508,17 @@ export const NoteCard = memo(function NoteCard({
               aria-label="Sorted"
             >
               ✅
+            </span>
+          )}
+          {inCollection && (
+            <span
+              key={cartQuantity}
+              className={styles.collectionBadge}
+              title={`In collection ×${cartQuantity}`}
+              aria-label={`In collection, quantity ${cartQuantity}`}
+            >
+              <Layers size={11} strokeWidth={2.4} aria-hidden />
+              <span className={styles.collectionBadgeQty}>{cartQuantity}</span>
             </span>
           )}
           {note.pinned && (
