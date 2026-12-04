@@ -492,6 +492,17 @@
   color: var(--accent);
 }
 
+/** Non-interactive pin status (stock select = pin). */
+.pinMark {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.pinMark:hover,
+.pinMark:focus-visible {
+  background: transparent;
+}
+
 .createSubtype {
   padding-left: 1.35rem;
 }

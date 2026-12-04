@@ -1,10 +1,14 @@
 import { UNSET_STOCK_FILTER, UNSET_TYPE_FILTER } from './types';
 
-/** Sticky create defaults (pin) — independent of browse filters. */
+/**
+ * Sticky create defaults.
+ * Type pins are independent of browse filters.
+ * Stock pins are set by selecting a stock in the sidebar (select = pin).
+ */
 export type CreateDefaults = {
   /** Pinned product type id, or null when unpinned. */
   categoryId: string | null;
-  /** Pinned stock location id, or null when unpinned. */
+  /** Pinned stock location id (same as the selected stock place). */
   stockId: string | null;
 };
 

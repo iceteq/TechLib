@@ -897,9 +897,25 @@ export function NoteGrid({
             <button
               type="button"
               className={styles.emptyCta}
-              onClick={onClearAllFilters}
+              onClick={
+                inStockPlace &&
+                !hasSearch &&
+                !relatedPartKey &&
+                !statusText &&
+                !typeText &&
+                filterLabels.length === 0
+                  ? onClearStock
+                  : onClearAllFilters
+              }
             >
-              Clear filters
+              {inStockPlace &&
+              !hasSearch &&
+              !relatedPartKey &&
+              !statusText &&
+              !typeText &&
+              filterLabels.length === 0
+                ? 'Leave stock'
+                : 'Clear filters'}
             </button>
           )}
           {view === 'notes' && !hasFilters && canEdit && onCreateNote && (
