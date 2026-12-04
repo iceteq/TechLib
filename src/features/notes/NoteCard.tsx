@@ -486,10 +486,7 @@ export const NoteCard = memo(function NoteCard({
         </span>
       )}
 
-      {(note.pinned ||
-        inCollection ||
-        canAdjustCollection ||
-        (SHOW_SORTED && sorted)) && (
+      {(note.pinned || (SHOW_SORTED && sorted)) && (
         <div className={styles.badges}>
           {SHOW_SORTED && sorted && (
             <span
@@ -499,75 +496,6 @@ export const NoteCard = memo(function NoteCard({
             >
               ✅
             </span>
-          )}
-          {(canAdjustCollection || inCollection) && (
-            <div
-              className={`${styles.cartControls} ${
-                inCollection ? styles.cartControlsOn : ''
-              }`}
-            >
-              {inCollection && onDecrementCollection && (
-                <button
-                  type="button"
-                  className={styles.cartMinus}
-                  title="Decrease collection quantity"
-                  aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    armSuppress();
-                    onDecrementCollection(note.id);
-                  }}
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <Minus size={12} strokeWidth={2.6} aria-hidden />
-                </button>
-              )}
-              {onIncrementCollection ? (
-                <button
-                  type="button"
-                  key={cartQuantity}
-                  className={`${styles.cartBadge} ${
-                    inCollection ? styles.cartOn : ''
-                  }`}
-                  title={
-                    inCollection
-                      ? `In collection ×${cartQuantity} — click to add another`
-                      : 'Add to collection'
-                  }
-                  aria-label={
-                    inCollection
-                      ? `In collection, quantity ${cartQuantity}. Click to add another`
-                      : 'Add to collection'
-                  }
-                  aria-pressed={inCollection}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    armSuppress();
-                    onIncrementCollection(note.id);
-                  }}
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  {inCollection ? (
-                    <span className={styles.cartQty}>{cartQuantity}</span>
-                  ) : (
-                    <Layers size={12} strokeWidth={2.4} aria-hidden />
-                  )}
-                </button>
-              ) : (
-                inCollection && (
-                  <span
-                    key={cartQuantity}
-                    className={`${styles.cartBadge} ${styles.cartOn}`}
-                    title={`In collection ×${cartQuantity}`}
-                    aria-label={`In collection, quantity ${cartQuantity}`}
-                  >
-                    <span className={styles.cartQty}>{cartQuantity}</span>
-                  </span>
-                )
-              )}
-            </div>
           )}
           {note.pinned && (
             <span className={styles.pinDot} title="Pinned" aria-label="Pinned" />
@@ -699,6 +627,75 @@ export const NoteCard = memo(function NoteCard({
       >
         <div className={styles.identity}>
           <div className={styles.titleRow}>
+            {(canAdjustCollection || inCollection) && (
+              <div
+                className={`${styles.cartControls} ${
+                  inCollection ? styles.cartControlsOn : ''
+                }`}
+              >
+                {inCollection && onDecrementCollection && (
+                  <button
+                    type="button"
+                    className={styles.cartMinus}
+                    title="Decrease collection quantity"
+                    aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      armSuppress();
+                      onDecrementCollection(note.id);
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    <Minus size={12} strokeWidth={2.6} aria-hidden />
+                  </button>
+                )}
+                {onIncrementCollection ? (
+                  <button
+                    type="button"
+                    key={cartQuantity}
+                    className={`${styles.cartBadge} ${
+                      inCollection ? styles.cartOn : ''
+                    }`}
+                    title={
+                      inCollection
+                        ? `In collection ×${cartQuantity} — click to add another`
+                        : 'Add to collection'
+                    }
+                    aria-label={
+                      inCollection
+                        ? `In collection, quantity ${cartQuantity}. Click to add another`
+                        : 'Add to collection'
+                    }
+                    aria-pressed={inCollection}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      armSuppress();
+                      onIncrementCollection(note.id);
+                    }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
+                    {inCollection ? (
+                      <span className={styles.cartQty}>{cartQuantity}</span>
+                    ) : (
+                      <Layers size={12} strokeWidth={2.4} aria-hidden />
+                    )}
+                  </button>
+                ) : (
+                  inCollection && (
+                    <span
+                      key={cartQuantity}
+                      className={`${styles.cartBadge} ${styles.cartOn}`}
+                      title={`In collection ×${cartQuantity}`}
+                      aria-label={`In collection, quantity ${cartQuantity}`}
+                    >
+                      <span className={styles.cartQty}>{cartQuantity}</span>
+                    </span>
+                  )
+                )}
+              </div>
+            )}
             <h3
               className={`${styles.title} ${
                 partNumber && !selecting ? styles.titleCopyable : ''

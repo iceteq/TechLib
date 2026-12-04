@@ -81,7 +81,26 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  align-self: center;
   max-width: 100%;
+  z-index: 1;
+}
+
+/*
+ * Collapsed when not in collection so titles stay flush with meta below.
+ * Cancel the titleRow gap until hover reveals the add control.
+ */
+.cartControls:not(.cartControlsOn) {
+  width: 0;
+  min-width: 0;
+  margin-right: -0.45rem;
+  overflow: visible;
+}
+
+.cartControlsOn {
+  /* Room for the hover minus without leaving a permanent empty gap at rest. */
+  transition: padding-left 120ms ease;
 }
 
 .cartBadge,
@@ -90,17 +109,18 @@
   align-items: center;
   justify-content: center;
   margin: 0;
-  min-width: 1.55rem;
-  height: 1.55rem;
-  padding: 0 0.35rem;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding: 0 0.32rem;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(31, 35, 40, 0.05);
   color: var(--text-muted);
   border: 1px solid rgba(31, 35, 40, 0.1);
   box-shadow: none;
   line-height: 1;
   font: inherit;
   cursor: pointer;
+  box-sizing: border-box;
   transition:
     opacity 120ms ease,
     background 120ms ease,
@@ -112,18 +132,23 @@
 .cartBadge {
   opacity: 0;
   pointer-events: none;
-  /* Grow for 2–3 digit counts while staying circular for single digits. */
-  box-sizing: border-box;
+}
+
+.cartControls:not(.cartControlsOn) .cartBadge {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  translate: 0 -50%;
 }
 
 .cartMinus {
   position: absolute;
-  right: calc(100% + 0.22rem);
+  left: 0;
   top: 50%;
   translate: 0 -50%;
   opacity: 0;
   pointer-events: none;
-  width: 1.55rem;
+  width: 1.45rem;
   padding: 0;
 }
 
@@ -150,16 +175,33 @@
 }
 
 .cartControlsOn .cartMinus {
-  background: rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.92);
   color: #9a7209;
   border-color: rgba(184, 134, 11, 0.28);
 }
 
 @media (hover: hover) and (pointer: fine) {
+  .card:hover .cartControls:not(.cartControlsOn),
+  .card:focus-within .cartControls:not(.cartControlsOn) {
+    width: 1.45rem;
+    margin-right: 0;
+  }
+
+  .card:hover .cartControlsOn,
+  .card:focus-within .cartControlsOn {
+    padding-left: 1.67rem;
+  }
+
   .card:hover .cartBadge,
   .card:focus-within .cartBadge {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  .card:hover .cartControls:not(.cartControlsOn) .cartBadge,
+  .card:focus-within .cartControls:not(.cartControlsOn) .cartBadge {
+    position: static;
+    translate: none;
   }
 
   .card:hover .cartControlsOn .cartMinus,
@@ -171,9 +213,20 @@
 
 /* Touch / coarse pointers: keep add + quantity controls findable without hover. */
 @media (hover: none), (pointer: coarse) {
-  .cartBadge {
+  .cartControls:not(.cartControlsOn) {
+    width: 1.45rem;
+    margin-right: 0;
+  }
+
+  .cartControls:not(.cartControlsOn) .cartBadge {
+    position: static;
+    translate: none;
     opacity: 0.72;
     pointer-events: auto;
+  }
+
+  .cartControlsOn {
+    padding-left: 1.67rem;
   }
 
   .cartOn {
@@ -433,8 +486,9 @@
 
 .titleRow {
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .title {
