@@ -835,13 +835,12 @@ export const NoteCard = memo(function NoteCard({
               : 'Collection'
           }
         >
-          {onDecrementCollection ? (
+          {inCollection && onDecrementCollection ? (
             <button
               type="button"
               className={styles.collectionAction}
               title="Decrease collection quantity"
               aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
-              disabled={!inCollection}
               onClick={(e) => {
                 e.stopPropagation();
                 e.preventDefault();
@@ -854,13 +853,13 @@ export const NoteCard = memo(function NoteCard({
           ) : (
             <span className={styles.collectionActionSpacer} aria-hidden />
           )}
-          <span
-            key={cartQuantity}
-            className={styles.collectionQty}
-            aria-hidden={!inCollection}
-          >
-            {cartQuantity}
-          </span>
+          {inCollection ? (
+            <span key={cartQuantity} className={styles.collectionQty}>
+              {cartQuantity}
+            </span>
+          ) : (
+            <span className={styles.collectionActionSpacer} aria-hidden />
+          )}
           {onIncrementCollection ? (
             <button
               type="button"
