@@ -16,5 +16,8 @@ export class NoteUpdateConflictError extends Error {
 export function isNoteUpdateConflictError(
   err: unknown,
 ): err is NoteUpdateConflictError {
-  return err instanceof NoteUpdateConflictError;
+  return (
+    err instanceof NoteUpdateConflictError ||
+    (err instanceof Error && err.name === 'NoteUpdateConflictError')
+  );
 }

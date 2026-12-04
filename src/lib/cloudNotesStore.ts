@@ -184,6 +184,18 @@ function throwIf(error: { message: string } | null) {
   if (error) throw new Error(error.message);
 }
 
+/** PostgREST/Postgres "column … does not exist" (migration not applied yet). */
+function isMissingColumnError(message: string, column: string): boolean {
+  const lower = message.toLowerCase();
+  return lower.includes(column.toLowerCase()) && lower.includes('does not exist');
+}
+
+function sameTimestampMs(a: string, b: string): boolean {
+  const left = Date.parse(a);
+  const right = Date.parse(b);
+  return Number.isFinite(left) && Number.isFinite(right) && left === right;
+}
+
 /** 12h — matches a long browsing session without re-signing constantly. */
 const SIGNED_URL_TTL_SEC = 60 * 60 * 12;
 
@@ -1192,16 +1204,57 @@ export async function updateNote(
       : null);
   const useVersionCheck = Boolean(expectedIso) && !options?.force;
 
-  let query = getSupabase().from('notes').update(update).eq('id', id);
-  if (useVersionCheck && expectedIso) {
-    query = query.eq('updated_at', expectedIso);
-  }
+  const runUpdate = async (payload: Record<string, unknown>, matchIso: string | null) => {
+    let query = getSupabase().from('notes').update(payload).eq('id', id);
+    if (useVersionCheck && matchIso) {
+      query = query.eq('updated_at', matchIso);
+    }
+    return query.select('id');
+  };
 
-  const { data, error } = await query.select('id');
+  let matchIso = expectedIso;
+  let { data, error } = await runUpdate(update, matchIso);
+
+  // Older libraries may not have run migrations 012/013 yet. Retry without
+  // those columns so title/description saves still work for admins/editors.
+  if (error && isMissingColumnError(error.message, 'activity_at') && 'activity_at' in update) {
+    delete update.activity_at;
+    ({ data, error } = await runUpdate(update, matchIso));
+  }
+  if (error && isMissingColumnError(error.message, 'photo_source') && 'photo_source' in update) {
+    delete update.photo_source;
+    ({ data, error } = await runUpdate(update, matchIso));
+  }
   throwIf(error);
 
   if (useVersionCheck && (!data || data.length === 0)) {
     const latest = await getNote(id);
+    if (
+      latest?.updatedAtIso &&
+      matchIso &&
+      latest.updatedAtIso !== matchIso &&
+      sameTimestampMs(latest.updatedAtIso, matchIso)
+    ) {
+      // PostgREST sometimes returns a different string form of the same
+      // timestamptz (Z vs +00:00, truncated micros). Retry with the exact
+      // server value before treating this as a concurrent edit.
+      matchIso = latest.updatedAtIso;
+      ({ data, error } = await runUpdate(update, matchIso));
+      throwIf(error);
+    }
+  }
+
+  if (useVersionCheck && (!data || data.length === 0)) {
+    const latest = await getNote(id);
+    if (
+      latest?.updatedAtIso &&
+      matchIso &&
+      (latest.updatedAtIso === matchIso ||
+        sameTimestampMs(latest.updatedAtIso, matchIso))
+    ) {
+      // Row version unchanged but UPDATE matched 0 rows → RLS filtered it.
+      throw new Error('You do not have permission to edit this note');
+    }
     throw new NoteUpdateConflictError(id, latest);
   }
 
@@ -1596,15 +1649,26 @@ export async function deleteStockLocation(id: string): Promise<void> {
   await requireUserId();
   const supabase = getSupabase();
   const nowIso = new Date().toISOString();
-  const { error: clearError } = await supabase
+  const clearPayload: Record<string, unknown> = {
+    stock_id: null,
+    updated_at: nowIso,
+    // Clearing stock is a stock edit — bump wall order.
+    activity_at: nowIso,
+  };
+  let { error: clearError } = await supabase
     .from('notes')
-    .update({
-      stock_id: null,
-      updated_at: nowIso,
-      // Clearing stock is a stock edit — bump wall order.
-      activity_at: nowIso,
-    })
+    .update(clearPayload)
     .eq('stock_id', id);
+  if (
+    clearError &&
+    isMissingColumnError(clearError.message, 'activity_at')
+  ) {
+    delete clearPayload.activity_at;
+    ({ error: clearError } = await supabase
+      .from('notes')
+      .update(clearPayload)
+      .eq('stock_id', id));
+  }
   throwIf(clearError);
   const { error } = await supabase.from('stock_locations').delete().eq('id', id);
   throwIf(error);
