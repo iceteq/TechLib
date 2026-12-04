@@ -98,7 +98,7 @@ type ImageRow = {
 
 type LabelRow = { id: string; name: string };
 type NoteLabelRow = { note_id: string; label_id: string };
-type CartRow = { note_id: string; quantity: number };
+type CartRow = { note_id: string; quantity: number; added_at?: string | null };
 type ReactionRow = {
   id: string;
   note_id: string;
@@ -1671,16 +1671,26 @@ export async function toggleReaction(
   return listReactionsForNote(noteId);
 }
 
+function compareCartItems(a: CartItem, b: CartItem): number {
+  if (a.addedAt !== b.addedAt) return a.addedAt - b.addedAt;
+  return a.noteId.localeCompare(b.noteId);
+}
+
 export async function listCartItems(): Promise<CartItem[]> {
   await requireUserId();
   const { data, error } = await getSupabase()
     .from('cart_items')
-    .select('note_id, quantity');
+    .select('note_id, quantity, added_at')
+    .order('added_at', { ascending: true });
   throwIf(error);
   return ((data ?? []) as CartRow[])
     .filter((i) => i.quantity > 0)
-    .map((i) => ({ noteId: i.note_id, quantity: i.quantity }))
-    .sort((a, b) => a.noteId.localeCompare(b.noteId));
+    .map((i) => ({
+      noteId: i.note_id,
+      quantity: i.quantity,
+      addedAt: ms(i.added_at),
+    }))
+    .sort(compareCartItems);
 }
 
 export async function addToCart(
@@ -1690,21 +1700,34 @@ export async function addToCart(
   if (noteIds.length === 0 || amount <= 0) return listCartItems();
   const ownerId = await requireUserId();
   const supabase = getSupabase();
+  const base = Date.now();
+  let newIndex = 0;
   for (const noteId of noteIds) {
     const { data: existing } = await supabase
       .from('cart_items')
-      .select('quantity')
+      .select('quantity, added_at')
       .eq('owner_id', ownerId)
       .eq('note_id', noteId)
       .maybeSingle();
-    const quantity =
-      ((existing as { quantity?: number } | null)?.quantity ?? 0) + amount;
-    const { error } = await supabase.from('cart_items').upsert({
-      owner_id: ownerId,
-      note_id: noteId,
-      quantity,
-    });
-    throwIf(error);
+    const row = existing as CartRow | null;
+    const quantity = (row?.quantity ?? 0) + amount;
+    if (row && row.quantity > 0) {
+      // Keep original added_at — only bump quantity.
+      const { error } = await supabase
+        .from('cart_items')
+        .update({ quantity })
+        .eq('owner_id', ownerId)
+        .eq('note_id', noteId);
+      throwIf(error);
+    } else {
+      const { error } = await supabase.from('cart_items').upsert({
+        owner_id: ownerId,
+        note_id: noteId,
+        quantity,
+        added_at: iso(base + newIndex++)!,
+      });
+      throwIf(error);
+    }
   }
   return listCartItems();
 }
@@ -1712,6 +1735,7 @@ export async function addToCart(
 export async function setCartQuantity(
   noteId: string,
   quantity: number,
+  addedAt?: number,
 ): Promise<CartItem[]> {
   const ownerId = await requireUserId();
   const supabase = getSupabase();
@@ -1723,12 +1747,29 @@ export async function setCartQuantity(
       .eq('note_id', noteId);
     throwIf(error);
   } else {
-    const { error } = await supabase.from('cart_items').upsert({
-      owner_id: ownerId,
-      note_id: noteId,
-      quantity,
-    });
-    throwIf(error);
+    const { data: existing } = await supabase
+      .from('cart_items')
+      .select('quantity, added_at')
+      .eq('owner_id', ownerId)
+      .eq('note_id', noteId)
+      .maybeSingle();
+    const row = existing as CartRow | null;
+    if (row && row.quantity > 0) {
+      const { error } = await supabase
+        .from('cart_items')
+        .update({ quantity })
+        .eq('owner_id', ownerId)
+        .eq('note_id', noteId);
+      throwIf(error);
+    } else {
+      const { error } = await supabase.from('cart_items').upsert({
+        owner_id: ownerId,
+        note_id: noteId,
+        quantity,
+        added_at: iso(addedAt != null && addedAt > 0 ? addedAt : Date.now())!,
+      });
+      throwIf(error);
+    }
   }
   return listCartItems();
 }

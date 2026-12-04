@@ -190,6 +190,8 @@ export type NotesView = 'notes' | 'archive' | 'collection' | 'bin';
 export interface CartItem {
   noteId: string;
   quantity: number;
+  /** First-add time (ms). Quantity changes keep this; remove/re-add gets a new value. */
+  addedAt: number;
 }
 
 /** Undirected related-note edge. Always stored with noteIdA < noteIdB. */

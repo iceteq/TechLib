@@ -133,8 +133,13 @@ create table if not exists public.cart_items (
   owner_id uuid not null references auth.users (id) on delete cascade,
   note_id uuid not null references public.notes (id) on delete cascade,
   quantity integer not null default 1 check (quantity > 0),
+  -- First-add time; quantity changes keep this; remove/re-add gets a new value.
+  added_at timestamptz not null default now(),
   primary key (owner_id, note_id)
 );
+
+create index if not exists cart_items_owner_added_idx
+  on public.cart_items (owner_id, added_at);
 
 -- Reactions (kept for parity with local mode)
 create table if not exists public.reactions (

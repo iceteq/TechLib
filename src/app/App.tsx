@@ -1460,7 +1460,7 @@ export default function App({ session }: { session: Session | null }) {
     } else if (action.kind === 'cart-clear') {
       if (action.items.length === 0) return;
       for (const item of action.items) {
-        await store.setCartQuantity(item.noteId, item.quantity);
+        await store.setCartQuantity(item.noteId, item.quantity, item.addedAt);
       }
       setCartItems(await store.listCartItems());
       return;

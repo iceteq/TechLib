@@ -845,12 +845,53 @@ export async function toggleReaction(
   return listReactionsForNote(noteId);
 }
 
+function compareCartItems(a: CartItem, b: CartItem): number {
+  if (a.addedAt !== b.addedAt) return a.addedAt - b.addedAt;
+  return a.noteId.localeCompare(b.noteId);
+}
+
+/** Ensure older IndexedDB rows without addedAt get a stable order once. */
+async function backfillCartAddedAt(
+  items: Array<CartItem & { addedAt?: number }>,
+): Promise<CartItem[]> {
+  const db = await getDb();
+  const missing = items.filter((item) => item.addedAt == null || item.addedAt <= 0);
+  if (missing.length === 0) {
+    return items
+      .filter((item) => item.quantity > 0)
+      .map((item) => ({
+        noteId: item.noteId,
+        quantity: item.quantity,
+        addedAt: item.addedAt,
+      }))
+      .sort(compareCartItems);
+  }
+
+  // Preserve the previous noteId order for legacy rows.
+  const ordered = [...items].sort((a, b) => a.noteId.localeCompare(b.noteId));
+  const base = Date.now() - ordered.length;
+  const next: CartItem[] = [];
+  for (let i = 0; i < ordered.length; i++) {
+    const item = ordered[i];
+    const addedAt =
+      item.addedAt != null && item.addedAt > 0 ? item.addedAt : base + i;
+    const normalized = {
+      noteId: item.noteId,
+      quantity: item.quantity,
+      addedAt,
+    };
+    if (item.addedAt == null || item.addedAt <= 0) {
+      await db.put('cartItems', normalized);
+    }
+    if (normalized.quantity > 0) next.push(normalized);
+  }
+  return next.sort(compareCartItems);
+}
+
 export async function listCartItems(): Promise<CartItem[]> {
   const db = await getDb();
   const items = await db.getAll('cartItems');
-  return items
-    .filter((item) => item.quantity > 0)
-    .sort((a, b) => a.noteId.localeCompare(b.noteId));
+  return backfillCartAddedAt(items);
 }
 
 /** Add each noteId once (or +amount). Same note collapses by increasing quantity. */
@@ -860,10 +901,26 @@ export async function addToCart(
 ): Promise<CartItem[]> {
   if (noteIds.length === 0 || amount <= 0) return listCartItems();
   const db = await getDb();
+  const base = Date.now();
+  let newIndex = 0;
   for (const noteId of noteIds) {
     const existing = await db.get('cartItems', noteId);
-    const quantity = (existing?.quantity ?? 0) + amount;
-    await db.put('cartItems', { noteId, quantity });
+    if (existing && existing.quantity > 0) {
+      await db.put('cartItems', {
+        noteId,
+        quantity: existing.quantity + amount,
+        addedAt:
+          existing.addedAt != null && existing.addedAt > 0
+            ? existing.addedAt
+            : base + newIndex++,
+      });
+    } else {
+      await db.put('cartItems', {
+        noteId,
+        quantity: amount,
+        addedAt: base + newIndex++,
+      });
+    }
   }
   return listCartItems();
 }
@@ -871,12 +928,23 @@ export async function addToCart(
 export async function setCartQuantity(
   noteId: string,
   quantity: number,
+  addedAt?: number,
 ): Promise<CartItem[]> {
   const db = await getDb();
   if (quantity <= 0) {
     await db.delete('cartItems', noteId);
   } else {
-    await db.put('cartItems', { noteId, quantity });
+    const existing = await db.get('cartItems', noteId);
+    await db.put('cartItems', {
+      noteId,
+      quantity,
+      addedAt:
+        existing?.addedAt != null && existing.addedAt > 0
+          ? existing.addedAt
+          : addedAt != null && addedAt > 0
+            ? addedAt
+            : Date.now(),
+    });
   }
   return listCartItems();
 }
