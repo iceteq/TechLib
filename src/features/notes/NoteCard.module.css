@@ -77,155 +77,82 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
 }
 
-.cartControls {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.22rem;
-  flex-shrink: 0;
-  align-self: center;
-  max-width: 100%;
-  z-index: 1;
+.collectionStrip {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 2.35rem;
+  min-height: 2.35rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  background: transparent;
+  color: color-mix(in srgb, var(--text-muted) 48%, transparent);
 }
 
-/*
- * Collapsed when not in collection so titles stay flush with meta below.
- * Cancel the titleRow gap until hover/touch reveals the add control.
- */
-.cartControls:not(.cartControlsOn) {
-  width: 0;
-  min-width: 0;
-  gap: 0;
-  margin-right: -0.45rem;
-  overflow: visible;
-  position: relative;
+.collectionStripOn {
+  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
 }
 
-.cartBadge,
-.cartMinus {
+.collectionAction,
+.collectionActionSpacer {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin: 0;
-  min-width: 1.4rem;
-  height: 1.4rem;
-  padding: 0 0.3rem;
-  border-radius: 999px;
-  background: rgba(31, 35, 40, 0.05);
-  color: var(--text-muted);
-  border: 1px solid rgba(31, 35, 40, 0.12);
-  box-shadow: none;
-  line-height: 1;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
   font: inherit;
   cursor: pointer;
-  box-sizing: border-box;
   touch-action: manipulation;
   transition:
-    opacity 120ms ease,
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease,
+    color var(--transition),
+    background var(--transition),
+    opacity var(--transition),
     transform var(--juice-press, 90ms ease);
 }
 
-.cartBadge {
-  opacity: 0;
+.collectionActionSpacer {
   pointer-events: none;
 }
 
-.cartControls:not(.cartControlsOn) .cartBadge {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  translate: 0 -50%;
+.collectionAction:hover:not(:disabled) {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
 }
 
-.cartMinus {
-  /* Reserved in-flow on desktop so hover does not shove the title. */
-  flex: 0 0 auto;
-  width: 1.4rem;
-  padding: 0;
-  opacity: 0;
-  pointer-events: none;
+.collectionAction:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: -2px;
+  color: var(--text-muted);
 }
 
-.cartBadge:focus-visible,
-.cartMinus:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  outline-offset: 2px;
+.collectionAction:active:not(:disabled) {
+  transform: scale(0.94);
 }
 
-.cartBadge:active,
-.cartMinus:active {
-  transform: scale(0.92);
+.collectionAction:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
 
-.cartOn {
-  opacity: 1;
-  pointer-events: auto;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+.collectionQty {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: inherit;
   animation: juice-bump var(--juice-duration, 280ms) var(--juice-ease, ease);
 }
 
-.cartControlsOn .cartMinus {
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--text-muted);
-  border-color: rgba(31, 35, 40, 0.14);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover .cartControls:not(.cartControlsOn),
-  .card:focus-within .cartControls:not(.cartControlsOn) {
-    width: 1.4rem;
-    margin-right: 0;
-  }
-
-  .card:hover .cartBadge,
-  .card:focus-within .cartBadge {
-    opacity: 1;
-    pointer-events: auto;
-  }
-
-  .card:hover .cartControls:not(.cartControlsOn) .cartBadge,
-  .card:focus-within .cartControls:not(.cartControlsOn) .cartBadge {
-    position: static;
-    translate: none;
-  }
-
-  .card:hover .cartControlsOn .cartMinus,
-  .card:focus-within .cartControlsOn .cartMinus {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-
-/*
- * Touch: no hover-minus chrome — tap number to +1, long-press to −1.
- * Keep rest layout as `[12] Part` without a permanent empty gutter.
- */
-@media (hover: none), (pointer: coarse) {
-  .cartControls:not(.cartControlsOn) {
-    width: 1.4rem;
-    margin-right: 0;
-  }
-
-  .cartControls:not(.cartControlsOn) .cartBadge {
-    position: static;
-    translate: none;
-    opacity: 0.75;
-    pointer-events: auto;
-  }
-
-  .cartOn {
-    opacity: 1;
-  }
-
-  .cartMinus {
-    display: none;
-  }
+.collectionStripOn .collectionQty {
+  color: var(--text);
 }
 
 .sortedBadge {
@@ -241,21 +168,6 @@
   line-height: 1;
   box-shadow: 0 1px 3px rgba(20, 24, 30, 0.12);
   animation: juice-pop var(--juice-duration, 280ms) var(--juice-ease, ease);
-}
-
-.cartQty {
-  display: inline-block;
-  min-width: 0.7rem;
-  max-width: 2.4rem;
-  padding: 0 0.08rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  color: inherit;
-  overflow: hidden;
-  text-overflow: clip;
 }
 
 .disposition {

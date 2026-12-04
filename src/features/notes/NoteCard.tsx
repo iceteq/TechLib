@@ -308,10 +308,6 @@ export const NoteCard = memo(function NoteCard({
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const longPressActivated = useRef(false);
   const suppressUntil = useRef(0);
-  /** Badge-only long-press → decrement (phones have no hover minus). */
-  const qtyLongPressTimer = useRef<number | null>(null);
-  const qtyLongPressActivated = useRef(false);
-  const qtyPointerStart = useRef<{ x: number; y: number } | null>(null);
 
   // Capture combo: brief highlight when a new photo-note returns to the wall.
   // Remote pulses skip scroll so multi-note bursts do not yank the viewport.
@@ -338,73 +334,17 @@ export const NoteCard = memo(function NoteCard({
     }
   }
 
-  function clearQtyLongPressTimer() {
-    if (qtyLongPressTimer.current != null) {
-      window.clearTimeout(qtyLongPressTimer.current);
-      qtyLongPressTimer.current = null;
-    }
-  }
-
-  function handleQtyPointerDown(e: React.PointerEvent) {
-    e.stopPropagation();
-    if (e.button !== 0 || !inCollection || !onDecrementCollection) return;
-    qtyLongPressActivated.current = false;
-    qtyPointerStart.current = { x: e.clientX, y: e.clientY };
-    clearQtyLongPressTimer();
-    qtyLongPressTimer.current = window.setTimeout(() => {
-      qtyLongPressTimer.current = null;
-      qtyLongPressActivated.current = true;
-      armSuppress();
-      onDecrementCollection(note.id);
-    }, LONG_PRESS_MS);
-  }
-
-  function handleQtyPointerMove(e: React.PointerEvent) {
-    if (!qtyPointerStart.current || qtyLongPressTimer.current == null) return;
-    const dx = Math.abs(e.clientX - qtyPointerStart.current.x);
-    const dy = Math.abs(e.clientY - qtyPointerStart.current.y);
-    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
-      clearQtyLongPressTimer();
-      qtyPointerStart.current = null;
-    }
-  }
-
-  function handleQtyPointerUp(e: React.PointerEvent) {
-    e.stopPropagation();
-    clearQtyLongPressTimer();
-    qtyPointerStart.current = null;
-    if (qtyLongPressActivated.current) {
-      e.preventDefault();
-      armSuppress();
-    }
-  }
-
-  function handleQtyClick(e: React.MouseEvent) {
-    e.stopPropagation();
-    e.preventDefault();
-    // Only block the click that follows a badge long-press decrement.
-    if (qtyLongPressActivated.current) {
-      qtyLongPressActivated.current = false;
-      return;
-    }
-    if (!onIncrementCollection) return;
-    // Avoid armSuppress here: it makes the card touchend handler
-    // preventDefault and drops the next touch tap's synthetic click.
-    onIncrementCollection(note.id);
-  }
-
-
   useEffect(() => {
     const el = cardRef.current;
     if (!el) return;
     const onTouchEnd = (e: TouchEvent) => {
       if (!longPressActivated.current && !isSuppressed()) return;
-      // Let qty badge taps synthesize clicks — rapid +1 must not be eaten
-      // by the card-wide suppress window used for select long-press.
+      // Let collection strip taps synthesize clicks — rapid +/− must not be
+      // eaten by the card-wide suppress window used for select long-press.
       const target = e.target;
       if (
         target instanceof Element &&
-        target.closest(`.${styles.cartControls}`)
+        target.closest(`.${styles.collectionStrip}`)
       ) {
         return;
       }
@@ -414,8 +354,6 @@ export const NoteCard = memo(function NoteCard({
     el.addEventListener('touchend', onTouchEnd, { passive: false });
     return () => el.removeEventListener('touchend', onTouchEnd);
   }, []);
-
-  useEffect(() => () => clearQtyLongPressTimer(), []);
 
   function handlePointerDown(e: React.PointerEvent) {
     if (e.button !== 0) return;
@@ -697,74 +635,6 @@ export const NoteCard = memo(function NoteCard({
       >
         <div className={styles.identity}>
           <div className={styles.titleRow}>
-            {(canAdjustCollection || inCollection) && (
-              <div
-                className={`${styles.cartControls} ${
-                  inCollection ? styles.cartControlsOn : ''
-                }`}
-              >
-                {inCollection && onDecrementCollection && (
-                  <button
-                    type="button"
-                    className={styles.cartMinus}
-                    title="Decrease collection quantity"
-                    aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
-                    tabIndex={-1}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      armSuppress();
-                      onDecrementCollection(note.id);
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  >
-                    <Minus size={12} strokeWidth={2.6} aria-hidden />
-                  </button>
-                )}
-                {onIncrementCollection ? (
-                  <button
-                    type="button"
-                    key={cartQuantity}
-                    className={`${styles.cartBadge} ${
-                      inCollection ? styles.cartOn : ''
-                    }`}
-                    title={
-                      inCollection
-                        ? `In collection ×${cartQuantity} — tap to add, long-press to decrease`
-                        : 'Add to collection'
-                    }
-                    aria-label={
-                      inCollection
-                        ? `In collection, quantity ${cartQuantity}. Tap to add another, long-press to decrease`
-                        : 'Add to collection'
-                    }
-                    aria-pressed={inCollection}
-                    onClick={handleQtyClick}
-                    onPointerDown={handleQtyPointerDown}
-                    onPointerMove={handleQtyPointerMove}
-                    onPointerUp={handleQtyPointerUp}
-                    onPointerCancel={handleQtyPointerUp}
-                  >
-                    {inCollection ? (
-                      <span className={styles.cartQty}>{cartQuantity}</span>
-                    ) : (
-                      <Plus size={13} strokeWidth={2.5} aria-hidden />
-                    )}
-                  </button>
-                ) : (
-                  inCollection && (
-                    <span
-                      key={cartQuantity}
-                      className={`${styles.cartBadge} ${styles.cartOn}`}
-                      title={`In collection ×${cartQuantity}`}
-                      aria-label={`In collection, quantity ${cartQuantity}`}
-                    >
-                      <span className={styles.cartQty}>{cartQuantity}</span>
-                    </span>
-                  )
-                )}
-              </div>
-            )}
             <h3
               className={`${styles.title} ${
                 partNumber && !selecting ? styles.titleCopyable : ''
@@ -952,6 +822,73 @@ export const NoteCard = memo(function NoteCard({
           )}
         </div>
       </div>
+
+      {(canAdjustCollection || inCollection) && (
+        <div
+          className={`${styles.collectionStrip} ${
+            inCollection ? styles.collectionStripOn : ''
+          }`}
+          role="group"
+          aria-label={
+            inCollection
+              ? `Collection quantity ${cartQuantity}`
+              : 'Collection'
+          }
+        >
+          {onDecrementCollection ? (
+            <button
+              type="button"
+              className={styles.collectionAction}
+              title="Decrease collection quantity"
+              aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
+              disabled={!inCollection}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onDecrementCollection(note.id);
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <Minus size={15} strokeWidth={1.9} aria-hidden />
+            </button>
+          ) : (
+            <span className={styles.collectionActionSpacer} aria-hidden />
+          )}
+          <span
+            key={cartQuantity}
+            className={styles.collectionQty}
+            aria-hidden={!inCollection}
+          >
+            {cartQuantity}
+          </span>
+          {onIncrementCollection ? (
+            <button
+              type="button"
+              className={styles.collectionAction}
+              title={
+                inCollection
+                  ? 'Add another to collection'
+                  : 'Add to collection'
+              }
+              aria-label={
+                inCollection
+                  ? `Add another to collection (currently ${cartQuantity})`
+                  : 'Add to collection'
+              }
+              onClick={(e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                onIncrementCollection(note.id);
+              }}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
+              <Plus size={15} strokeWidth={1.9} aria-hidden />
+            </button>
+          ) : (
+            <span className={styles.collectionActionSpacer} aria-hidden />
+          )}
+        </div>
+      )}
 
       {assignField &&
         (assignField !== 'labels' || (onAssignLabels && onCreateLabel)) &&
