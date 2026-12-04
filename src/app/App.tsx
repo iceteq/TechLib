@@ -1470,9 +1470,37 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   function rememberNoteVersion(note: NoteWithUrls) {
-    if (note.updatedAtIso) {
-      knownUpdatedAtIsoRef.current.set(note.id, note.updatedAtIso);
+    if (!note.updatedAtIso) return;
+    const prev = knownUpdatedAtIsoRef.current.get(note.id);
+    // Never clobber a newer server version with a stale snapshot from an
+    // in-flight parallel save (title + description blur race).
+    if (prev) {
+      const prevMs = Date.parse(prev);
+      const nextMs = Date.parse(note.updatedAtIso);
+      if (
+        Number.isFinite(prevMs) &&
+        Number.isFinite(nextMs) &&
+        nextMs < prevMs
+      ) {
+        return;
+      }
     }
+    knownUpdatedAtIsoRef.current.set(note.id, note.updatedAtIso);
+  }
+
+  function noticeForSaveError(err: unknown, fallback: string): string {
+    const message = err instanceof Error ? err.message.trim() : '';
+    if (!message) return fallback;
+    if (/permission|not allowed|policy/i.test(message)) {
+      return 'Could not save — you do not have permission to edit this note';
+    }
+    if (/activity_at/i.test(message) && /does not exist/i.test(message)) {
+      return 'Could not save — run migration 013_note_activity_at.sql in Supabase';
+    }
+    if (/photo_source/i.test(message) && /does not exist/i.test(message)) {
+      return 'Could not save — run migration 012_note_photo_source.sql in Supabase';
+    }
+    return `${fallback}: ${message}`;
   }
 
   function enqueueNoteSave<T>(noteId: string, run: () => Promise<T>): Promise<T> {
@@ -1579,7 +1607,7 @@ export default function App({ session }: { session: Session | null }) {
             prev.map((n) => (n.id === current.id ? current : n)),
           );
           setNotice('Could not save changes');
-          return;
+          throw new Error('Could not save changes');
         }
         applyNoteToState(updated);
         if (patch.labelIds) {
@@ -1611,16 +1639,24 @@ export default function App({ session }: { session: Session | null }) {
             );
             setNotice('Could not save — note was updated elsewhere');
           }
-          return;
+        } else if (
+          !(err instanceof Error && err.message === 'Could not save changes')
+        ) {
+          console.error('note save failed', err);
+          setNotes((prev) =>
+            prev.map((n) => (n.id === current.id ? current : n)),
+          );
+          setNotice(
+            noticeForSaveError(
+              err,
+              'categoryId' in patch
+                ? 'Could not update type'
+                : 'Could not save changes',
+            ),
+          );
         }
-        setNotes((prev) =>
-          prev.map((n) => (n.id === current.id ? current : n)),
-        );
-        setNotice(
-          'categoryId' in patch
-            ? 'Could not update type'
-            : 'Could not save changes',
-        );
+        // Re-throw so NoteEditor does not show a false "Saved" pulse.
+        throw err;
       }
     });
   }
@@ -2067,15 +2103,19 @@ export default function App({ session }: { session: Session | null }) {
           describeBulkPatch(before.length, patch, noteTypes, stockLocations),
         before,
       });
-    } catch {
+    } catch (err) {
+      console.error('bulk note save failed', err);
       setNotes((prev) => {
         const next = prev.map((n) => previousById.get(n.id) ?? n);
         return [...next].sort(compareWallNotes);
       });
       setNotice(
-        'categoryId' in patch
-          ? 'Could not update type'
-          : 'Could not save changes',
+        noticeForSaveError(
+          err,
+          'categoryId' in patch
+            ? 'Could not update type'
+            : 'Could not save changes',
+        ),
       );
     }
   }
@@ -2131,9 +2171,10 @@ export default function App({ session }: { session: Session | null }) {
           );
         }
       }
-    } catch {
+    } catch (err) {
+      console.error('guideline bulk save failed', err);
       await refresh();
-      setNotice('Could not save changes');
+      setNotice(noticeForSaveError(err, 'Could not save changes'));
       return;
     }
 
@@ -2191,9 +2232,10 @@ export default function App({ session }: { session: Session | null }) {
           );
         }
       }
-    } catch {
+    } catch (err) {
+      console.error('label bulk save failed', err);
       await refresh();
-      setNotice('Could not save changes');
+      setNotice(noticeForSaveError(err, 'Could not save changes'));
       return;
     }
 

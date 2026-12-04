@@ -651,16 +651,24 @@ export function NoteEditor({
     }
     saveInflightRef.current += 1;
     setSaveStatus('saving');
+    let failed = false;
     try {
       await onSaveMeta(patch);
+    } catch {
+      // App shows the toast; keep the quiet "Saved" pulse honest.
+      failed = true;
     } finally {
       saveInflightRef.current = Math.max(0, saveInflightRef.current - 1);
       if (saveInflightRef.current === 0) {
-        setSaveStatus('saved');
-        saveHideTimerRef.current = setTimeout(() => {
+        if (failed) {
           setSaveStatus('idle');
-          saveHideTimerRef.current = null;
-        }, 1600);
+        } else {
+          setSaveStatus('saved');
+          saveHideTimerRef.current = setTimeout(() => {
+            setSaveStatus('idle');
+            saveHideTimerRef.current = null;
+          }, 1600);
+        }
       }
     }
   }
