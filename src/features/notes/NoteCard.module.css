@@ -77,6 +77,28 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
 }
 
+.collectionBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, #fff);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  cursor: default;
+  pointer-events: none;
+  animation: juice-bump var(--juice-duration, 280ms) var(--juice-ease, ease);
+}
+
 .collectionStrip {
   display: flex;
   align-items: stretch;
@@ -86,10 +108,16 @@
   border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   background: transparent;
   color: color-mix(in srgb, var(--text-muted) 48%, transparent);
+  transition:
+    color var(--transition),
+    background var(--transition),
+    border-color var(--transition);
 }
 
 .collectionStripOn {
-  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+  color: color-mix(in srgb, var(--accent) 70%, var(--text-muted));
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  border-top-color: color-mix(in srgb, var(--accent) 24%, var(--border));
 }
 
 .collectionAction,
@@ -152,7 +180,8 @@
 }
 
 .collectionStripOn .collectionQty {
-  color: var(--text);
+  color: var(--accent);
+  font-weight: 700;
 }
 
 .sortedBadge {

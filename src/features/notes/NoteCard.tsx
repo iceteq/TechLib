@@ -498,7 +498,7 @@ export const NoteCard = memo(function NoteCard({
         </span>
       )}
 
-      {(note.pinned || (SHOW_SORTED && sorted)) && (
+      {(note.pinned || inCollection || (SHOW_SORTED && sorted)) && (
         <div className={styles.badges}>
           {SHOW_SORTED && sorted && (
             <span
@@ -507,6 +507,16 @@ export const NoteCard = memo(function NoteCard({
               aria-label="Sorted"
             >
               ✅
+            </span>
+          )}
+          {inCollection && (
+            <span
+              key={cartQuantity}
+              className={styles.collectionBadge}
+              title={`In collection ×${cartQuantity}`}
+              aria-label={`In collection, quantity ${cartQuantity}`}
+            >
+              {cartQuantity}
             </span>
           )}
           {note.pinned && (
