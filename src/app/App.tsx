@@ -1113,20 +1113,71 @@ export default function App({ session }: { session: Session | null }) {
     stockLocations,
   ]);
 
-  function clearAllFilters() {
+  /** Search, labels, type, status — keeps pinned stock place. */
+  function clearEphemeralFilters() {
     setFilterLabelIds([]);
     setFilterDisposition(null);
     setFilterCategoryId(null);
-    setFilterStockId(null);
     setSearch('');
     setOrTerms([]);
     setRelatedPartKey(null);
     setRelatedPartLabel(null);
   }
 
+  /** Leave the stock place; unpin unless only clearing temporary “No stock”. */
+  function leaveStock() {
+    const leaving = filterStockId;
+    setFilterStockId(null);
+    setCreateDefaults((current) => {
+      if (!current.stockId) return current;
+      if (leaving === UNSET_STOCK_FILTER) return current;
+      const next = { ...current, stockId: null };
+      saveCreateDefaults(next);
+      return next;
+    });
+  }
+
+  function clearAllFilters() {
+    clearEphemeralFilters();
+    leaveStock();
+  }
+
+  /**
+   * Wall “Clear all” / empty CTA: drop ephemeral filters; only leave stock
+   * when stock is the sole active filter (otherwise keep the place).
+   */
+  function clearWallFilters() {
+    const onlyStock =
+      filterStockId != null &&
+      filterLabelIds.length === 0 &&
+      filterDisposition == null &&
+      filterCategoryId == null &&
+      !search.trim() &&
+      orTerms.length === 0 &&
+      relatedPartKey == null;
+    clearEphemeralFilters();
+    if (onlyStock) leaveStock();
+  }
+
   function clearSearch() {
     setSearch('');
     setOrTerms([]);
+  }
+
+  /** Enter a stock place and pin it as the create default (real stocks only). */
+  function selectStock(stockId: string) {
+    setView('notes');
+    setRelatedPartKey(null);
+    setRelatedPartLabel(null);
+    setFilterStockId(stockId);
+    if (stockId !== UNSET_STOCK_FILTER && canEdit) {
+      setCreateDefaults((current) => {
+        if (current.stockId === stockId) return current;
+        const next = { ...current, stockId };
+        saveCreateDefaults(next);
+        return next;
+      });
+    }
   }
 
   function showRelatedForNote(noteId: string) {
@@ -1139,12 +1190,8 @@ export default function App({ session }: { session: Session | null }) {
     const key = normalizePartNumber(title);
     if (!key) return;
     setView('notes');
-    setFilterLabelIds([]);
-    setFilterDisposition(null);
-    setFilterCategoryId(null);
-    setFilterStockId(null);
-    setSearch('');
-    setOrTerms([]);
+    clearEphemeralFilters();
+    leaveStock();
     setRelatedPartKey(key);
     setRelatedPartLabel(partNumberLabel(title) || key);
     setActiveNoteId(null);
@@ -2264,8 +2311,7 @@ export default function App({ session }: { session: Session | null }) {
     if (!canEdit) throw new Error('View-only access');
     const location = await store.createStockLocation(name);
     setStockLocations(await store.listStockLocations());
-    setView('notes');
-    setFilterStockId(location.id);
+    selectStock(location.id);
     return location;
   }
 
@@ -2429,12 +2475,6 @@ export default function App({ session }: { session: Session | null }) {
                   updateCreateDefaults({ ...createDefaults, categoryId })
               : undefined
           }
-          onPinStock={
-            canEdit
-              ? (stockId) =>
-                  updateCreateDefaults({ ...createDefaults, stockId })
-              : undefined
-          }
           onSelectNotes={() => {
             setView('notes');
             clearAllFilters();
@@ -2478,12 +2518,7 @@ export default function App({ session }: { session: Session | null }) {
             setSidebarOpen(false);
           }}
           onSelectStock={(stockId) => {
-            setView('notes');
-            setRelatedPartKey(null);
-            setRelatedPartLabel(null);
-            setFilterStockId((current) =>
-              current === stockId ? null : stockId,
-            );
+            selectStock(stockId);
             // keep sidebar open for multi-hop browsing of stock
           }}
           onToggleLabel={toggleFilterLabel}
@@ -2572,12 +2607,7 @@ export default function App({ session }: { session: Session | null }) {
                   })
               : undefined
           }
-          onUnpinCreateStock={
-            canEdit
-              ? () =>
-                  updateCreateDefaults({ ...createDefaults, stockId: null })
-              : undefined
-          }
+          onUnpinCreateStock={canEdit ? () => leaveStock() : undefined}
           sortedNoteIds={sortedNoteIds}
           showBarcodes={viewPrefs.barcodes}
           showPhotos={viewPrefs.photos}
@@ -2623,8 +2653,8 @@ export default function App({ session }: { session: Session | null }) {
           }
           onClearDisposition={() => setFilterDisposition(null)}
           onClearCategory={() => setFilterCategoryId(null)}
-          onClearStock={() => setFilterStockId(null)}
-          onClearAllFilters={clearAllFilters}
+          onClearStock={() => leaveStock()}
+          onClearAllFilters={clearWallFilters}
           onClearSearch={clearSearch}
           relatedPartKey={relatedPartKey}
           relatedPartLabel={relatedPartLabel}

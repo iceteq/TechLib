@@ -80,11 +80,11 @@ interface SidebarProps {
   activeCategoryId: string | null;
   activeStockId: string | null;
   collectionCount: number;
-  /** Create-default pins (independent of browse selection). */
+  /** Create-default pins for types (independent of browse selection). */
   defaultCategoryId?: string | null;
+  /** Pinned stock — set by selecting a stock (no separate pin control). */
   defaultStockId?: string | null;
   onPinCategory?: (categoryId: string | null) => void;
-  onPinStock?: (stockId: string | null) => void;
   onSelectNotes: () => void;
   onSelectArchive: () => void;
   /** Admins only — soft-deleted notes. */
@@ -181,6 +181,19 @@ function CreateDefaultPin({
   );
 }
 
+/** Stock select pins automatically — icon is status only. */
+function StockPinnedMark({ label }: { label: string }) {
+  return (
+    <span
+      className={`${styles.pinBtn} ${styles.pinBtnPinned} ${styles.pinMark}`}
+      aria-label={`${label} pinned`}
+      title={`Pinned · ${label}`}
+    >
+      <Pin size={13} strokeWidth={2.25} fill="currentColor" />
+    </span>
+  );
+}
+
 export function Sidebar({
   canEdit = true,
   isAdmin = false,
@@ -204,7 +217,6 @@ export function Sidebar({
   defaultCategoryId = null,
   defaultStockId = null,
   onPinCategory,
-  onPinStock,
   onSelectNotes,
   onSelectArchive,
   onSelectBin,
@@ -1251,7 +1263,7 @@ export function Sidebar({
             const active = view === 'notes' && activeStockId === stock.id;
             const count = stockCounts[stock.id] ?? 0;
             const empty = filterEmpty(count, active);
-            const pinned = defaultStockId === stock.id;
+            const pinned = active || defaultStockId === stock.id;
             const searchHit = stockEnterId === stock.id;
             return (
               <li
@@ -1287,13 +1299,7 @@ export function Sidebar({
                     <span className={styles.itemCount}>{count}</span>
                   )}
                 </button>
-                {onPinStock && (
-                  <CreateDefaultPin
-                    pinned={pinned}
-                    label={stock.name}
-                    onToggle={() => onPinStock(pinned ? null : stock.id)}
-                  />
-                )}
+                {pinned && <StockPinnedMark label={stock.name} />}
               </li>
             );
           })}
