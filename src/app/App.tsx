@@ -1921,7 +1921,12 @@ export default function App({ session }: { session: Session | null }) {
 
   async function handleIncrementCollection(noteId: string) {
     if (!noteId) return;
-    await handleAddToCart([noteId]);
+    const wasEmpty = (cartQuantities[noteId] ?? 0) === 0;
+    const nextItems = await store.addToCart([noteId]);
+    setCartItems(nextItems);
+    await replaceUndoAction(null);
+    // Only toast the first add — repeated +1 taps stay quiet.
+    if (wasEmpty) setNotice('Added to collection');
   }
 
   async function handleDecrementCollection(noteId: string) {

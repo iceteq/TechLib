@@ -10,8 +10,8 @@ import {
   Camera,
   Check,
   ImagePlus,
-  Layers,
   Minus,
+  Plus,
 } from 'lucide-react';
 import {
   NOTE_PREVIEW_IMAGE_LIMIT,
@@ -308,6 +308,10 @@ export const NoteCard = memo(function NoteCard({
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const longPressActivated = useRef(false);
   const suppressUntil = useRef(0);
+  /** Badge-only long-press → decrement (phones have no hover minus). */
+  const qtyLongPressTimer = useRef<number | null>(null);
+  const qtyLongPressActivated = useRef(false);
+  const qtyPointerStart = useRef<{ x: number; y: number } | null>(null);
 
   // Capture combo: brief highlight when a new photo-note returns to the wall.
   // Remote pulses skip scroll so multi-note bursts do not yank the viewport.
@@ -334,18 +338,84 @@ export const NoteCard = memo(function NoteCard({
     }
   }
 
+  function clearQtyLongPressTimer() {
+    if (qtyLongPressTimer.current != null) {
+      window.clearTimeout(qtyLongPressTimer.current);
+      qtyLongPressTimer.current = null;
+    }
+  }
+
+  function handleQtyPointerDown(e: React.PointerEvent) {
+    e.stopPropagation();
+    if (e.button !== 0 || !inCollection || !onDecrementCollection) return;
+    qtyLongPressActivated.current = false;
+    qtyPointerStart.current = { x: e.clientX, y: e.clientY };
+    clearQtyLongPressTimer();
+    qtyLongPressTimer.current = window.setTimeout(() => {
+      qtyLongPressTimer.current = null;
+      qtyLongPressActivated.current = true;
+      armSuppress();
+      onDecrementCollection(note.id);
+    }, LONG_PRESS_MS);
+  }
+
+  function handleQtyPointerMove(e: React.PointerEvent) {
+    if (!qtyPointerStart.current || qtyLongPressTimer.current == null) return;
+    const dx = Math.abs(e.clientX - qtyPointerStart.current.x);
+    const dy = Math.abs(e.clientY - qtyPointerStart.current.y);
+    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+      clearQtyLongPressTimer();
+      qtyPointerStart.current = null;
+    }
+  }
+
+  function handleQtyPointerUp(e: React.PointerEvent) {
+    e.stopPropagation();
+    clearQtyLongPressTimer();
+    qtyPointerStart.current = null;
+    if (qtyLongPressActivated.current) {
+      e.preventDefault();
+      armSuppress();
+    }
+  }
+
+  function handleQtyClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    // Only block the click that follows a badge long-press decrement.
+    if (qtyLongPressActivated.current) {
+      qtyLongPressActivated.current = false;
+      return;
+    }
+    if (!onIncrementCollection) return;
+    // Avoid armSuppress here: it makes the card touchend handler
+    // preventDefault and drops the next touch tap's synthetic click.
+    onIncrementCollection(note.id);
+  }
+
 
   useEffect(() => {
     const el = cardRef.current;
     if (!el) return;
     const onTouchEnd = (e: TouchEvent) => {
       if (!longPressActivated.current && !isSuppressed()) return;
+      // Let qty badge taps synthesize clicks — rapid +1 must not be eaten
+      // by the card-wide suppress window used for select long-press.
+      const target = e.target;
+      if (
+        target instanceof Element &&
+        target.closest(`.${styles.cartControls}`)
+      ) {
+        return;
+      }
       e.preventDefault();
       armSuppress();
     };
     el.addEventListener('touchend', onTouchEnd, { passive: false });
     return () => el.removeEventListener('touchend', onTouchEnd);
   }, []);
+
+  useEffect(() => () => clearQtyLongPressTimer(), []);
 
   function handlePointerDown(e: React.PointerEvent) {
     if (e.button !== 0) return;
@@ -639,6 +709,7 @@ export const NoteCard = memo(function NoteCard({
                     className={styles.cartMinus}
                     title="Decrease collection quantity"
                     aria-label={`Decrease collection quantity (currently ${cartQuantity})`}
+                    tabIndex={-1}
                     onClick={(e) => {
                       e.stopPropagation();
                       e.preventDefault();
@@ -659,27 +730,25 @@ export const NoteCard = memo(function NoteCard({
                     }`}
                     title={
                       inCollection
-                        ? `In collection ×${cartQuantity} — click to add another`
+                        ? `In collection ×${cartQuantity} — tap to add, long-press to decrease`
                         : 'Add to collection'
                     }
                     aria-label={
                       inCollection
-                        ? `In collection, quantity ${cartQuantity}. Click to add another`
+                        ? `In collection, quantity ${cartQuantity}. Tap to add another, long-press to decrease`
                         : 'Add to collection'
                     }
                     aria-pressed={inCollection}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      armSuppress();
-                      onIncrementCollection(note.id);
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={handleQtyClick}
+                    onPointerDown={handleQtyPointerDown}
+                    onPointerMove={handleQtyPointerMove}
+                    onPointerUp={handleQtyPointerUp}
+                    onPointerCancel={handleQtyPointerUp}
                   >
                     {inCollection ? (
                       <span className={styles.cartQty}>{cartQuantity}</span>
                     ) : (
-                      <Layers size={12} strokeWidth={2.4} aria-hidden />
+                      <Plus size={13} strokeWidth={2.5} aria-hidden />
                     )}
                   </button>
                 ) : (

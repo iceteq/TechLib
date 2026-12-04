@@ -171,16 +171,6 @@ export function CollectionView({
                       onChangeQuantity(noteId, item.quantity - 1)
                     }
                   />
-                  <div className={styles.itemControls}>
-                    <button
-                      type="button"
-                      className={styles.removeBtn}
-                      aria-label="Remove from collection"
-                      onClick={() => onRemove(item.noteId)}
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
                 </div>
               );
             })}

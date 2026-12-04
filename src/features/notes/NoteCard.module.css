@@ -78,9 +78,9 @@
 }
 
 .cartControls {
-  position: relative;
   display: inline-flex;
   align-items: center;
+  gap: 0.22rem;
   flex-shrink: 0;
   align-self: center;
   max-width: 100%;
@@ -89,18 +89,15 @@
 
 /*
  * Collapsed when not in collection so titles stay flush with meta below.
- * Cancel the titleRow gap until hover reveals the add control.
+ * Cancel the titleRow gap until hover/touch reveals the add control.
  */
 .cartControls:not(.cartControlsOn) {
   width: 0;
   min-width: 0;
+  gap: 0;
   margin-right: -0.45rem;
   overflow: visible;
-}
-
-.cartControlsOn {
-  /* Room for the hover minus without leaving a permanent empty gap at rest. */
-  transition: padding-left 120ms ease;
+  position: relative;
 }
 
 .cartBadge,
@@ -109,18 +106,19 @@
   align-items: center;
   justify-content: center;
   margin: 0;
-  min-width: 1.45rem;
-  height: 1.45rem;
-  padding: 0 0.32rem;
+  min-width: 1.4rem;
+  height: 1.4rem;
+  padding: 0 0.3rem;
   border-radius: 999px;
   background: rgba(31, 35, 40, 0.05);
   color: var(--text-muted);
-  border: 1px solid rgba(31, 35, 40, 0.1);
+  border: 1px solid rgba(31, 35, 40, 0.12);
   box-shadow: none;
   line-height: 1;
   font: inherit;
   cursor: pointer;
   box-sizing: border-box;
+  touch-action: manipulation;
   transition:
     opacity 120ms ease,
     background 120ms ease,
@@ -142,14 +140,12 @@
 }
 
 .cartMinus {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  translate: 0 -50%;
+  /* Reserved in-flow on desktop so hover does not shove the title. */
+  flex: 0 0 auto;
+  width: 1.4rem;
+  padding: 0;
   opacity: 0;
   pointer-events: none;
-  width: 1.45rem;
-  padding: 0;
 }
 
 .cartBadge:focus-visible,
@@ -168,28 +164,23 @@
 .cartOn {
   opacity: 1;
   pointer-events: auto;
-  background: rgba(255, 248, 220, 0.94);
-  color: #9a7209;
-  border-color: rgba(184, 134, 11, 0.35);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   animation: juice-bump var(--juice-duration, 280ms) var(--juice-ease, ease);
 }
 
 .cartControlsOn .cartMinus {
   background: rgba(255, 255, 255, 0.92);
-  color: #9a7209;
-  border-color: rgba(184, 134, 11, 0.28);
+  color: var(--text-muted);
+  border-color: rgba(31, 35, 40, 0.14);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover .cartControls:not(.cartControlsOn),
   .card:focus-within .cartControls:not(.cartControlsOn) {
-    width: 1.45rem;
+    width: 1.4rem;
     margin-right: 0;
-  }
-
-  .card:hover .cartControlsOn,
-  .card:focus-within .cartControlsOn {
-    padding-left: 1.67rem;
   }
 
   .card:hover .cartBadge,
@@ -211,31 +202,29 @@
   }
 }
 
-/* Touch / coarse pointers: keep add + quantity controls findable without hover. */
+/*
+ * Touch: no hover-minus chrome — tap number to +1, long-press to −1.
+ * Keep rest layout as `[12] Part` without a permanent empty gutter.
+ */
 @media (hover: none), (pointer: coarse) {
   .cartControls:not(.cartControlsOn) {
-    width: 1.45rem;
+    width: 1.4rem;
     margin-right: 0;
   }
 
   .cartControls:not(.cartControlsOn) .cartBadge {
     position: static;
     translate: none;
-    opacity: 0.72;
+    opacity: 0.75;
     pointer-events: auto;
-  }
-
-  .cartControlsOn {
-    padding-left: 1.67rem;
   }
 
   .cartOn {
     opacity: 1;
   }
 
-  .cartControlsOn .cartMinus {
-    opacity: 1;
-    pointer-events: auto;
+  .cartMinus {
+    display: none;
   }
 }
 

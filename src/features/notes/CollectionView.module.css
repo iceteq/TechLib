@@ -118,14 +118,6 @@
   min-width: 0;
 }
 
-.itemControls {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding: 0 0.15rem;
-}
-
 .qtyPrint {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
