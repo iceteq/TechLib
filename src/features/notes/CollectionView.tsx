@@ -1,4 +1,4 @@
-import { Layers, Minus, Plus, Printer, Trash2, X } from 'lucide-react';
+import { Layers, Printer, Trash2, X } from 'lucide-react';
 import type {
   CartItem,
   Label,
@@ -150,7 +150,7 @@ export function CollectionView({
                     stockLocations={stockLocations}
                     selecting={false}
                     selected={false}
-                    cartQuantity={0}
+                    cartQuantity={item.quantity}
                     showBarcodes={showBarcodes}
                     showPhotos={showPhotos}
                     showDescription={showDescription}
@@ -164,33 +164,14 @@ export function CollectionView({
                     onToggleSelect={() => {}}
                     onEnterSelect={() => {}}
                     onRangeSelect={() => {}}
+                    onIncrementCollection={(noteId) =>
+                      onChangeQuantity(noteId, item.quantity + 1)
+                    }
+                    onDecrementCollection={(noteId) =>
+                      onChangeQuantity(noteId, item.quantity - 1)
+                    }
                   />
                   <div className={styles.itemControls}>
-                    <div className={styles.qtyGroup}>
-                      <button
-                        type="button"
-                        className={styles.qtyBtn}
-                        aria-label="Decrease quantity"
-                        onClick={() =>
-                          onChangeQuantity(item.noteId, item.quantity - 1)
-                        }
-                      >
-                        <Minus size={14} />
-                      </button>
-                      <span key={item.quantity} className={styles.qty}>
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.qtyBtn}
-                        aria-label="Increase quantity"
-                        onClick={() =>
-                          onChangeQuantity(item.noteId, item.quantity + 1)
-                        }
-                      >
-                        <Plus size={14} />
-                      </button>
-                    </div>
                     <button
                       type="button"
                       className={styles.removeBtn}

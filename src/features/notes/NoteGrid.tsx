@@ -146,8 +146,10 @@ interface NoteGridProps {
   /** Admin Bin: empty the entire bin (password gated in App). */
   onEmptyBin?: () => void;
   onAddToCart: (noteIds: string[]) => Promise<void>;
-  /** Toggle a single note in/out of the collection from the wall card. */
-  onToggleCollection?: (noteId: string) => void | Promise<void>;
+  /** Add one unit of a note to the collection from the wall card. */
+  onIncrementCollection?: (noteId: string) => void | Promise<void>;
+  /** Remove one unit from the collection from the wall card. */
+  onDecrementCollection?: (noteId: string) => void | Promise<void>;
   /** Link selected notes to each other (undirected full mesh). */
   onLinkNotes?: (noteIds: string[]) => Promise<void>;
   onUpdateNotes: (
@@ -241,7 +243,8 @@ export function NoteGrid({
   onPurgeNotes,
   onEmptyBin,
   onAddToCart,
-  onToggleCollection,
+  onIncrementCollection,
+  onDecrementCollection,
   onLinkNotes,
   onUpdateNotes,
   onApplyGuidelineBulk,
@@ -1036,9 +1039,14 @@ export function NoteGrid({
                           ? (files) => onAddImagesToNote(note.id, files)
                           : undefined
                       }
-                      onToggleCollection={
-                        !isBin && onToggleCollection
-                          ? (noteId) => void onToggleCollection(noteId)
+                      onIncrementCollection={
+                        !isBin && onIncrementCollection
+                          ? (noteId) => void onIncrementCollection(noteId)
+                          : undefined
+                      }
+                      onDecrementCollection={
+                        !isBin && onDecrementCollection
+                          ? (noteId) => void onDecrementCollection(noteId)
                           : undefined
                       }
                     />
@@ -1152,9 +1160,14 @@ export function NoteGrid({
                   ? (files) => onAddImagesToNote(note.id, files)
                   : undefined
               }
-              onToggleCollection={
-                !isBin && onToggleCollection
-                  ? (noteId) => void onToggleCollection(noteId)
+              onIncrementCollection={
+                !isBin && onIncrementCollection
+                  ? (noteId) => void onIncrementCollection(noteId)
+                  : undefined
+              }
+              onDecrementCollection={
+                !isBin && onDecrementCollection
+                  ? (noteId) => void onDecrementCollection(noteId)
                   : undefined
               }
             />

@@ -77,13 +77,22 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
 }
 
-.cartBadge {
+.cartControls {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.cartBadge,
+.cartMinus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.12rem;
   margin: 0;
-  padding: 0.2rem 0.34rem;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  padding: 0 0.35rem;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.72);
   color: var(--text-muted);
@@ -92,33 +101,58 @@
   line-height: 1;
   font: inherit;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
   transition:
     opacity 120ms ease,
     background 120ms ease,
     color 120ms ease,
-    border-color 120ms ease;
+    border-color 120ms ease,
+    transform var(--juice-press, 90ms ease);
 }
 
-.cartBadge:focus-visible {
+.cartBadge {
+  opacity: 0;
+  pointer-events: none;
+  /* Grow for 2–3 digit counts while staying circular for single digits. */
+  box-sizing: border-box;
+}
+
+.cartMinus {
+  position: absolute;
+  right: calc(100% + 0.22rem);
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+  pointer-events: none;
+  width: 1.55rem;
+  padding: 0;
+}
+
+.cartBadge:focus-visible,
+.cartMinus:focus-visible {
   opacity: 1;
   pointer-events: auto;
   outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: 2px;
 }
 
+.cartBadge:active,
+.cartMinus:active {
+  transform: scale(0.92);
+}
+
 .cartOn {
   opacity: 1;
   pointer-events: auto;
   background: rgba(255, 248, 220, 0.94);
-  color: #b8860b;
+  color: #9a7209;
   border-color: rgba(184, 134, 11, 0.35);
   animation: juice-bump var(--juice-duration, 280ms) var(--juice-ease, ease);
 }
 
-.cartOn .cartQty {
+.cartControlsOn .cartMinus {
+  background: rgba(255, 255, 255, 0.88);
   color: #9a7209;
+  border-color: rgba(184, 134, 11, 0.28);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -127,9 +161,15 @@
     opacity: 1;
     pointer-events: auto;
   }
+
+  .card:hover .cartControlsOn .cartMinus,
+  .card:focus-within .cartControlsOn .cartMinus {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
-/* Touch / coarse pointers: keep the toggle findable without hover. */
+/* Touch / coarse pointers: keep add + quantity controls findable without hover. */
 @media (hover: none), (pointer: coarse) {
   .cartBadge {
     opacity: 0.72;
@@ -138,6 +178,11 @@
 
   .cartOn {
     opacity: 1;
+  }
+
+  .cartControlsOn .cartMinus {
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -157,12 +202,18 @@
 }
 
 .cartQty {
-  font-size: 0.62rem;
-  font-weight: 600;
+  display: inline-block;
+  min-width: 0.7rem;
+  max-width: 2.4rem;
+  padding: 0 0.08rem;
+  font-size: 0.72rem;
+  font-weight: 700;
   letter-spacing: 0.01em;
-  min-width: 0.55rem;
+  font-variant-numeric: tabular-nums;
   text-align: center;
-  color: var(--text-muted);
+  color: inherit;
+  overflow: hidden;
+  text-overflow: clip;
 }
 
 .disposition {
