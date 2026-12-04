@@ -71,11 +71,11 @@ export function CollectionView({
         <div>
           <h2 className={styles.heading}>Collection</h2>
           <p className={styles.subheading}>
-            {unitCount === 0
+            {rows.length === 0
               ? 'Empty'
-              : `${unitCount} item${unitCount === 1 ? '' : 's'} · ${rows.length} note${
-                  rows.length === 1 ? '' : 's'
-                }`}
+              : unitCount === rows.length
+                ? `${rows.length} note${rows.length === 1 ? '' : 's'}`
+                : `${rows.length} note${rows.length === 1 ? '' : 's'} · ${unitCount} units`}
           </p>
         </div>
         <div className={styles.toolbarActions}>
@@ -180,8 +180,9 @@ export function CollectionView({
             <header className={styles.printHeader}>
               <h1 className={styles.printTitle}>TechLib collection</h1>
               <p className={styles.printMeta}>
-                {unitCount} item{unitCount === 1 ? '' : 's'} · {rows.length} note
-                {rows.length === 1 ? '' : 's'} · {new Date().toLocaleDateString()}
+                {rows.length} note{rows.length === 1 ? '' : 's'}
+                {unitCount === rows.length ? '' : ` · ${unitCount} units`} ·{' '}
+                {new Date().toLocaleDateString()}
               </p>
             </header>
 

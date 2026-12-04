@@ -2418,7 +2418,7 @@ export default function App({ session }: { session: Session | null }) {
           activeDisposition={activeDispositionFilter}
           activeCategoryId={filterCategoryId}
           activeStockId={filterStockId}
-          collectionCount={cartUnitCount}
+          collectionCount={cartItems.length}
           defaultCategoryId={createDefaults.categoryId}
           defaultStockId={createDefaults.stockId}
           onPinCategory={
