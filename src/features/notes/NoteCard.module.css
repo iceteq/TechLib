@@ -77,68 +77,82 @@
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
 }
 
-.cartBadge {
+.collectionStrip {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 2.35rem;
+  min-height: 2.35rem;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  background: transparent;
+  color: color-mix(in srgb, var(--text-muted) 48%, transparent);
+}
+
+.collectionStripOn {
+  color: color-mix(in srgb, var(--text-muted) 72%, transparent);
+}
+
+.collectionAction,
+.collectionActionSpacer {
+  flex: 1 1 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.12rem;
   margin: 0;
-  padding: 0.2rem 0.34rem;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.72);
-  color: var(--text-muted);
-  border: 1px solid rgba(31, 35, 40, 0.1);
-  box-shadow: none;
-  line-height: 1;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
   font: inherit;
   cursor: pointer;
-  opacity: 0;
-  pointer-events: none;
+  touch-action: manipulation;
   transition:
-    opacity 120ms ease,
-    background 120ms ease,
-    color 120ms ease,
-    border-color 120ms ease;
+    color var(--transition),
+    background var(--transition),
+    opacity var(--transition),
+    transform var(--juice-press, 90ms ease);
 }
 
-.cartBadge:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-  outline: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  outline-offset: 2px;
+.collectionActionSpacer {
+  pointer-events: none;
 }
 
-.cartOn {
-  opacity: 1;
-  pointer-events: auto;
-  background: rgba(255, 248, 220, 0.94);
-  color: #b8860b;
-  border-color: rgba(184, 134, 11, 0.35);
+.collectionAction:hover:not(:disabled) {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--text-muted) 5%, transparent);
+}
+
+.collectionAction:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline-offset: -2px;
+  color: var(--text-muted);
+}
+
+.collectionAction:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.collectionAction:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.collectionQty {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+  color: inherit;
   animation: juice-bump var(--juice-duration, 280ms) var(--juice-ease, ease);
 }
 
-.cartOn .cartQty {
-  color: #9a7209;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .card:hover .cartBadge,
-  .card:focus-within .cartBadge {
-    opacity: 1;
-    pointer-events: auto;
-  }
-}
-
-/* Touch / coarse pointers: keep the toggle findable without hover. */
-@media (hover: none), (pointer: coarse) {
-  .cartBadge {
-    opacity: 0.72;
-    pointer-events: auto;
-  }
-
-  .cartOn {
-    opacity: 1;
-  }
+.collectionStripOn .collectionQty {
+  color: var(--text);
 }
 
 .sortedBadge {
@@ -154,15 +168,6 @@
   line-height: 1;
   box-shadow: 0 1px 3px rgba(20, 24, 30, 0.12);
   animation: juice-pop var(--juice-duration, 280ms) var(--juice-ease, ease);
-}
-
-.cartQty {
-  font-size: 0.62rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  min-width: 0.55rem;
-  text-align: center;
-  color: var(--text-muted);
 }
 
 .disposition {
@@ -382,8 +387,9 @@
 
 .titleRow {
   display: flex;
-  align-items: flex-start;
-  gap: 0.5rem;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
 }
 
 .title {

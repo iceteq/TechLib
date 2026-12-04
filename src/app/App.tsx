@@ -1919,16 +1919,27 @@ export default function App({ session }: { session: Session | null }) {
     );
   }
 
-  async function handleToggleCollection(noteId: string) {
+  async function handleIncrementCollection(noteId: string) {
+    if (!noteId) return;
+    const wasEmpty = (cartQuantities[noteId] ?? 0) === 0;
+    const nextItems = await store.addToCart([noteId]);
+    setCartItems(nextItems);
+    await replaceUndoAction(null);
+    // Only toast the first add — repeated +1 taps stay quiet.
+    if (wasEmpty) setNotice('Added to collection');
+  }
+
+  async function handleDecrementCollection(noteId: string) {
     if (!noteId) return;
     const qty = cartQuantities[noteId] ?? 0;
-    if (qty > 0) {
+    if (qty <= 0) return;
+    await replaceUndoAction(null);
+    if (qty === 1) {
       setCartItems(await store.removeFromCart(noteId));
-      await replaceUndoAction(null);
       setNotice('Removed from collection');
       return;
     }
-    await handleAddToCart([noteId]);
+    setCartItems(await store.setCartQuantity(noteId, qty - 1));
   }
 
   async function handleAddActiveToCart() {
@@ -2590,8 +2601,11 @@ export default function App({ session }: { session: Session | null }) {
             isAdmin && view === 'bin' ? requestEmptyBin : undefined
           }
           onAddToCart={handleAddToCart}
-          onToggleCollection={
-            view !== 'bin' ? handleToggleCollection : undefined
+          onIncrementCollection={
+            view !== 'bin' ? handleIncrementCollection : undefined
+          }
+          onDecrementCollection={
+            view !== 'bin' ? handleDecrementCollection : undefined
           }
           onLinkNotes={canEdit && view !== 'bin' ? handleLinkNotes : undefined}
           onUpdateNotes={handleUpdateNotes}
