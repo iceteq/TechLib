@@ -700,44 +700,46 @@ export const NoteCard = memo(function NoteCard({
               </span>
             )}
           </div>
-          {(showTypeChip || !noteType || showStock) && (
+          {(showTypeChip || showStock) && (
             <div
               className={styles.metaPrimary}
               aria-label={
-                showTypeChip || !noteType
+                showTypeChip
                   ? showStock
                     ? 'Type and stock'
                     : 'Type'
                   : 'Stock'
               }
             >
-              {noteType && showTypeChip ? (
-                <TypeChip
-                  type={noteType}
-                  label={
-                    noteTypePathLabel(noteTypes, noteType.id) ?? undefined
-                  }
-                  muted
-                  onClick={
-                    selecting || !onAssignCategory
-                      ? undefined
-                      : () => openAssign('categoryId')
-                  }
-                />
-              ) : !noteType ? (
-                <button
-                  type="button"
-                  className={styles.missingMeta}
-                  disabled={selecting || !onAssignCategory}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    openAssign('categoryId');
-                  }}
-                  aria-haspopup="dialog"
-                  aria-expanded={assignField === 'categoryId'}
-                >
-                  No type
-                </button>
+              {showTypeChip ? (
+                noteType ? (
+                  <TypeChip
+                    type={noteType}
+                    label={
+                      noteTypePathLabel(noteTypes, noteType.id) ?? undefined
+                    }
+                    muted
+                    onClick={
+                      selecting || !onAssignCategory
+                        ? undefined
+                        : () => openAssign('categoryId')
+                    }
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.missingMeta}
+                    disabled={selecting || !onAssignCategory}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      openAssign('categoryId');
+                    }}
+                    aria-haspopup="dialog"
+                    aria-expanded={assignField === 'categoryId'}
+                  >
+                    No type
+                  </button>
+                )
               ) : null}
               {showStock &&
                 (stock ? (
