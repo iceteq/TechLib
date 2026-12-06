@@ -139,6 +139,8 @@ type SaveConflictState = {
 };
 
 type NoteFieldPatch = {
+  description?: string;
+  specialCase?: string;
   disposition?: NoteDisposition;
   guidelineLines?: import('../lib/types').GuidelineLine[];
   categoryId?: string | null;
@@ -190,6 +192,12 @@ function snapshotNotePatch(
   patch: NoteFieldPatch,
 ): NoteFieldPatch {
   const before: NoteFieldPatch = {};
+  if (patch.description !== undefined) {
+    before.description = note.description ?? '';
+  }
+  if (patch.specialCase !== undefined) {
+    before.specialCase = note.specialCase ?? '';
+  }
   if (patch.disposition !== undefined) {
     before.disposition = note.disposition ?? 'none';
   }
@@ -275,6 +283,9 @@ function describeBulkPatch(
     return patch.archived
       ? `Archived ${count} ${noteWord}`
       : `Unarchived ${count} ${noteWord}`;
+  }
+  if (patch.description !== undefined || patch.specialCase !== undefined) {
+    return `Updated info on ${count} ${noteWord}`;
   }
   return `Updated ${count} ${noteWord}`;
 }
@@ -2080,6 +2091,12 @@ export default function App({ session }: { session: Session | null }) {
         if (!previousById.has(n.id)) return n;
         return {
           ...n,
+          ...(patch.description !== undefined
+            ? { description: patch.description }
+            : {}),
+          ...(patch.specialCase !== undefined
+            ? { specialCase: patch.specialCase }
+            : {}),
           ...(patch.disposition !== undefined
             ? { disposition: patch.disposition }
             : {}),
@@ -2137,6 +2154,83 @@ export default function App({ session }: { session: Session | null }) {
           ? 'Could not update type'
           : 'Could not save changes',
       );
+    }
+  }
+
+  async function handleUpdateNotesInfo(
+    patches: Array<{
+      id: string;
+      description?: string;
+      specialCase?: string;
+    }>,
+  ) {
+    if (!canEdit) return;
+    const mutableIds = new Set(
+      mutableNoteIdsAmong(patches.map((patch) => patch.id)),
+    );
+    const applicable = patches.filter((patch) => mutableIds.has(patch.id));
+    if (applicable.length === 0) return;
+
+    const before: Array<{ id: string; patch: NoteFieldPatch }> = [];
+    const previousById = new Map<string, NoteWithUrls>();
+    const patchById = new Map<string, NoteFieldPatch>();
+
+    for (const entry of applicable) {
+      const note = notes.find((n) => n.id === entry.id);
+      if (!note) continue;
+      const patch: NoteFieldPatch = {};
+      if (entry.description !== undefined) patch.description = entry.description;
+      if (entry.specialCase !== undefined) patch.specialCase = entry.specialCase;
+      if (patch.description === undefined && patch.specialCase === undefined) {
+        continue;
+      }
+      before.push({ id: note.id, patch: snapshotNotePatch(note, patch) });
+      previousById.set(note.id, note);
+      patchById.set(note.id, patch);
+    }
+    if (before.length === 0) return;
+
+    setNotes((prev) => {
+      const next = prev.map((n) => {
+        const patch = patchById.get(n.id);
+        if (!patch) return n;
+        return {
+          ...n,
+          ...(patch.description !== undefined
+            ? { description: patch.description }
+            : {}),
+          ...(patch.specialCase !== undefined
+            ? { specialCase: patch.specialCase }
+            : {}),
+        };
+      });
+      return [...next].sort(compareWallNotes);
+    });
+
+    try {
+      for (const [id, patch] of patchById) {
+        markLocalNoteTouch(id);
+        const updated = await store.updateNote(id, patch);
+        if (updated) {
+          rememberNoteVersion(updated);
+          setNotes((prev) => {
+            const next = prev.map((n) => (n.id === updated.id ? updated : n));
+            return [...next].sort(compareWallNotes);
+          });
+        }
+      }
+      const noteWord = before.length === 1 ? 'note' : 'notes';
+      await replaceUndoAction({
+        kind: 'patch',
+        message: `Updated info on ${before.length} ${noteWord}`,
+        before,
+      });
+    } catch {
+      setNotes((prev) => {
+        const next = prev.map((n) => previousById.get(n.id) ?? n);
+        return [...next].sort(compareWallNotes);
+      });
+      setNotice('Could not update info');
     }
   }
 
@@ -2646,6 +2740,7 @@ export default function App({ session }: { session: Session | null }) {
           onLinkNotes={canEdit && view !== 'bin' ? handleLinkNotes : undefined}
           onUpdateNotes={handleUpdateNotes}
           onApplyGuidelineBulk={handleApplyGuidelineBulk}
+          onUpdateNotesInfo={canEdit ? handleUpdateNotesInfo : undefined}
           onCreateLabel={canEdit ? handleCreateLabel : undefined}
           onAddLabel={handleAddLabelToNotes}
           onClearLabel={(labelId) =>
