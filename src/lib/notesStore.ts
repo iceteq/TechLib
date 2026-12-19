@@ -25,6 +25,15 @@ export const ensureFullImageUrls = (
 export const resolveWallThumbs = (
   ...args: Parameters<typeof local.resolveWallThumbs>
 ) => api().resolveWallThumbs(...args);
+export const wallSignedUrlsAreStale = (
+  ...args: Parameters<typeof local.wallSignedUrlsAreStale>
+) => api().wallSignedUrlsAreStale(...args);
+export const refreshExpiredSignedUrls = (
+  ...args: Parameters<typeof local.refreshExpiredSignedUrls>
+) => api().refreshExpiredSignedUrls(...args);
+export const resignNoteImage = (
+  ...args: Parameters<typeof local.resignNoteImage>
+) => api().resignNoteImage(...args);
 export const prioritizeWallImages = (
   ...args: Parameters<typeof local.prioritizeWallImages>
 ) => api().prioritizeWallImages(...args);

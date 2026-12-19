@@ -92,6 +92,7 @@ import {
   clipboardImageFiles,
 } from '../lib/imageFiles';
 import * as store from '../lib/notesStore';
+import { setImageResignHandler } from '../lib/imageUrlRecovery';
 import { isCloudConfigured } from '../lib/supabaseClient';
 import { signOutCloud } from '../features/auth/AuthGate';
 import { MembersDialog } from '../features/auth/MembersDialog';
@@ -748,6 +749,86 @@ export default function App({ session }: { session: Session | null }) {
     onMetaTouched: () => void refreshLibraryMeta(),
     onResync: resyncSinceCursor,
   });
+
+  const patchNoteImages = useCallback((partial: NoteWithUrls[]) => {
+    const imagesById = new Map(partial.map((note) => [note.id, note.images]));
+    const apply = (prev: NoteWithUrls[]) =>
+      prev.map((note) => {
+        const images = imagesById.get(note.id);
+        return images ? { ...note, images } : note;
+      });
+    setNotes(apply);
+    setBinnedNotes(apply);
+  }, []);
+
+  useEffect(() => {
+    const inflight = new Set<string>();
+    setImageResignHandler((imageId) => {
+      if (!isCloudConfigured() || inflight.has(imageId)) return;
+      inflight.add(imageId);
+      void store
+        .resignNoteImage(imageId)
+        .then((urls) => {
+          if (!urls) return;
+          const patch = (prev: NoteWithUrls[]) =>
+            prev.map((note) => {
+              let changed = false;
+              const images = note.images.map((img) => {
+                if (img.id !== imageId) return img;
+                if (img.url === urls.url && img.thumbUrl === urls.thumbUrl) {
+                  return img;
+                }
+                changed = true;
+                return { ...img, url: urls.url, thumbUrl: urls.thumbUrl };
+              });
+              return changed ? { ...note, images } : note;
+            });
+          setNotes(patch);
+          setBinnedNotes(patch);
+        })
+        .catch((err) => {
+          console.error('image URL re-sign failed', err);
+        })
+        .finally(() => {
+          inflight.delete(imageId);
+        });
+    });
+    return () => setImageResignHandler(null);
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !isCloudConfigured() || membership == null) return;
+
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const refreshIfStale = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        const combined = [...notesRef.current, ...binnedNotesRef.current];
+        if (!store.wallSignedUrlsAreStale(combined)) return;
+        const gen = thumbResolveGen.current;
+        void store
+          .refreshExpiredSignedUrls(combined, (partial) => {
+            if (gen !== thumbResolveGen.current) return;
+            patchNoteImages(partial);
+          })
+          .catch((err) => {
+            console.error('expired image URL refresh failed', err);
+          });
+      }, 150);
+    };
+
+    document.addEventListener('visibilitychange', refreshIfStale);
+    window.addEventListener('focus', refreshIfStale);
+    window.addEventListener('pageshow', refreshIfStale);
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refreshIfStale);
+      window.removeEventListener('focus', refreshIfStale);
+      window.removeEventListener('pageshow', refreshIfStale);
+    };
+  }, [ready, membership, patchNoteImages]);
 
   const onlineMembers = useLibraryPresence(
     ready && SHOW_ONLINE_PRESENCE && isCloudConfigured() && membership != null,

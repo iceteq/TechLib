@@ -253,6 +253,26 @@ export async function resolveWallThumbs(
 /** Local blob URLs are already present — nothing to prioritize. */
 export function prioritizeWallImages(_imageIds: string[]): void {}
 
+/** Local blob URLs do not expire. */
+export function wallSignedUrlsAreStale(_notes: NoteWithUrls[]): boolean {
+  return false;
+}
+
+/** Local blob URLs do not expire. */
+export async function refreshExpiredSignedUrls(
+  notes: NoteWithUrls[],
+  _onBatch?: (notes: NoteWithUrls[]) => void,
+): Promise<NoteWithUrls[]> {
+  return notes;
+}
+
+/** Local blob URLs do not need re-signing. */
+export async function resignNoteImage(
+  _imageId: string,
+): Promise<{ url: string; thumbUrl: string } | null> {
+  return null;
+}
+
 export type WallBackfillProgress = {
   done: number;
   total: number;

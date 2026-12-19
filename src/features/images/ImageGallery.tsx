@@ -19,6 +19,7 @@ import { ChevronLeft, ChevronRight, GripVertical, Trash2, X } from 'lucide-react
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { NoteImageWithUrl } from '../../lib/types';
+import { SignedImage } from './SignedImage';
 import styles from './ImageGallery.module.css';
 
 interface ImageGalleryProps {
@@ -69,7 +70,12 @@ function SortableThumb({
         onClick={onOpen}
         aria-label={`View image ${index + 1}`}
       >
-        <img src={img.thumbUrl || img.url} alt="" draggable={false} />
+        <SignedImage
+          imageId={img.id}
+          src={img.thumbUrl || img.url}
+          alt=""
+          draggable={false}
+        />
       </button>
       {canEdit && onRemove && (
         <button
@@ -250,7 +256,8 @@ export function ImageGallery({ images, onRemove, onReorder }: ImageGalleryProps)
               </>
             )}
 
-            <img
+            <SignedImage
+              imageId={active.id}
               src={active.url || active.thumbUrl}
               alt=""
               className={styles.lightboxImage}

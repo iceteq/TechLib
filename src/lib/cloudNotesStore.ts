@@ -28,6 +28,7 @@ import { fetchLibraryOwnerId } from './workspace';
 import { linkKey, meshLinkPairs, normalizeLinkPair } from './noteLinks';
 import { NOTE_PREVIEW_IMAGE_LIMIT } from './config';
 import {
+  forgetCachedSignedUrl,
   getCachedSignedUrls,
   putCachedSignedUrls,
 } from './signedUrlCache';
@@ -559,7 +560,7 @@ async function createWallDerivativeForPath(
   const wallPath = wallDerivativePath(storagePath);
 
   if (!options?.knownMissing) {
-    const existingUrl = await fetchWallDerivativeSignedUrl(storagePath, 60);
+    const existingUrl = await fetchWallDerivativeSignedUrl(storagePath);
     if (existingUrl) {
       putCachedSignedUrls(
         storagePath,
@@ -887,7 +888,7 @@ export async function backfillWallThumbs(
     const have = new Set<string>();
     await Promise.all(
       batch.map(async (original) => {
-        const wallUrl = await fetchWallDerivativeSignedUrl(original, 60);
+        const wallUrl = await fetchWallDerivativeSignedUrl(original);
         if (!wallUrl) return;
         have.add(original);
         putCachedSignedUrls(
@@ -929,6 +930,127 @@ export async function backfillWallThumbs(
   }
 
   return progress;
+}
+
+function displayedImageUrl(img: NoteWithUrls['images'][number]): string {
+  return img.thumbUrl || img.url;
+}
+
+/** True when a painted signed URL is no longer in the session cache. */
+export function wallSignedUrlsAreStale(notes: NoteWithUrls[]): boolean {
+  for (const note of notes) {
+    for (const img of note.images) {
+      if (!displayedImageUrl(img)) continue;
+      const path = storagePathByImageId.get(img.id);
+      if (!path) continue;
+      const cached = getCachedSignedUrls(path);
+      if (!cached?.thumb && !cached?.full) return true;
+      // Editor / lightbox keep a distinct full URL after the original is signed.
+      if (img.url && img.url !== img.thumbUrl && !cached.full) return true;
+    }
+  }
+  return false;
+}
+
+function staleSignedUrlPaths(notes: NoteWithUrls[]): string[] {
+  const paths: string[] = [];
+  const seen = new Set<string>();
+  for (const note of notes) {
+    for (const img of note.images) {
+      if (!displayedImageUrl(img)) continue;
+      const path = storagePathByImageId.get(img.id);
+      if (!path || seen.has(path)) continue;
+      const cached = getCachedSignedUrls(path);
+      const missingDisplay = !cached?.thumb && !cached?.full;
+      const missingFull =
+        Boolean(img.url) && img.url !== img.thumbUrl && !cached?.full;
+      if (!missingDisplay && !missingFull) continue;
+      seen.add(path);
+      paths.push(path);
+    }
+  }
+  return paths;
+}
+
+async function resignStoragePath(path: string): Promise<void> {
+  forgetCachedSignedUrl(path);
+  const { verified } = await signAndVerifyWallThumbs([path]);
+  const wallUrl = verified.get(path);
+  if (wallUrl) {
+    putCachedSignedUrls(path, { thumb: wallUrl }, SIGNED_URL_TTL_SEC);
+  } else {
+    await paintOriginalFallbacks([path]);
+  }
+  try {
+    await signedUrlsForPaths([path]);
+  } catch {
+    // Full original is optional for wall cards.
+  }
+}
+
+async function resignStaleFullUrls(notes: NoteWithUrls[]): Promise<void> {
+  const paths: string[] = [];
+  for (const note of notes) {
+    for (const img of note.images) {
+      // Wall cards reuse the thumb as `url` until the editor signs the original.
+      if (!img.url || img.url === img.thumbUrl) continue;
+      const path = storagePathByImageId.get(img.id);
+      if (!path) continue;
+      if (!getCachedSignedUrls(path)?.full) paths.push(path);
+    }
+  }
+  if (paths.length > 0) await signedUrlsForPaths(paths);
+}
+
+/**
+ * Re-mint signed URLs that the open tab still holds after the cache expires.
+ * No-op when every painted URL is still cached.
+ */
+export async function refreshExpiredSignedUrls(
+  notes: NoteWithUrls[],
+  onBatch?: (notes: NoteWithUrls[]) => void,
+): Promise<NoteWithUrls[]> {
+  let current = applyCachedImageUrls(notes);
+  if (current !== notes) onBatch?.(current);
+  if (!wallSignedUrlsAreStale(current)) {
+    await resignStaleFullUrls(current);
+    current = applyCachedImageUrls(current);
+    if (current !== notes) onBatch?.(current);
+    return current;
+  }
+  current = await resolveWallThumbs(current, onBatch);
+  await resignStaleFullUrls(current);
+  const leftover = staleSignedUrlPaths(current);
+  if (leftover.length > 0) {
+    const { verified, missing } = await signAndVerifyWallThumbs(leftover);
+    for (const [path, wallUrl] of verified) {
+      putCachedSignedUrls(path, { thumb: wallUrl }, SIGNED_URL_TTL_SEC);
+    }
+    if (missing.length > 0) await paintOriginalFallbacks(missing);
+    await signedUrlsForPaths(leftover);
+  }
+  current = applyCachedImageUrls(current);
+  onBatch?.(current);
+  return current;
+}
+
+/**
+ * Drop a failed image URL and sign it again (thumb + full when possible).
+ * Used after `<img>` errors, including expired signed tokens.
+ */
+export async function resignNoteImage(
+  imageId: string,
+): Promise<{ url: string; thumbUrl: string } | null> {
+  const path = storagePathByImageId.get(imageId);
+  if (!path) return null;
+
+  await resignStoragePath(path);
+
+  const cached = getCachedSignedUrls(path);
+  if (!cached?.full && !cached?.thumb) return null;
+  const thumbUrl = cached.thumb || cached.full || '';
+  const url = cached.full || thumbUrl;
+  return { url, thumbUrl };
 }
 
 /**

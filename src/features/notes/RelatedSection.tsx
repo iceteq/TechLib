@@ -2,6 +2,7 @@ import type { Ref } from 'react';
 import { X } from 'lucide-react';
 import type { NoteType, NoteWithUrls } from '../../lib/types';
 import { noteTypePathLabel } from '../../lib/noteTypes';
+import { SignedImage } from '../images/SignedImage';
 import styles from './RelatedSection.module.css';
 
 export type RelatedNoteEntry = {
@@ -87,7 +88,8 @@ export function RelatedSection({
               >
                 <span className={styles.thumb} aria-hidden>
                   {thumb ? (
-                    <img
+                    <SignedImage
+                      imageId={thumb.id}
                       src={thumb.thumbUrl || thumb.url}
                       alt=""
                       draggable={false}

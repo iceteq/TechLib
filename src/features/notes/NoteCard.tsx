@@ -42,6 +42,7 @@ import {
 } from './MetaAssignPopover';
 import { setNoteDragData } from '../../lib/noteDrag';
 import { highlightMatches } from '../../lib/highlightMatch';
+import { requestImageResign } from '../../lib/imageUrlRecovery';
 import styles from './NoteCard.module.css';
 
 const LONG_PRESS_MS = 500;
@@ -72,9 +73,11 @@ function WallThumb({
   const [shownSrc, setShownSrc] = useState('');
   const src = thumbUrl || fullUrl;
   const askedRef = useRef(false);
+  const resignAttemptedRef = useRef(new Set<string>());
 
   useEffect(() => {
     askedRef.current = false;
+    resignAttemptedRef.current = new Set();
     setLoaded(false);
     setShownSrc('');
   }, [imageId]);
@@ -151,7 +154,19 @@ function WallThumb({
             if (fullUrl && el.src !== fullUrl) {
               setShownSrc(fullUrl);
               setLoaded(false);
+              return;
             }
+            const failedSrc = el.currentSrc || el.src;
+            if (
+              !failedSrc ||
+              failedSrc.startsWith('blob:') ||
+              failedSrc.startsWith('data:') ||
+              resignAttemptedRef.current.has(failedSrc)
+            ) {
+              return;
+            }
+            resignAttemptedRef.current.add(failedSrc);
+            requestImageResign(imageId);
           }}
         />
       ) : null}

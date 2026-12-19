@@ -192,6 +192,7 @@ Dashboard question: **p50 / p90 viewport complete** on cold reload.
 | Drop poisoned transform session cache | Fix blank wall | Restored loading |
 | **Wall `.wall.jpg` derivatives** | Photos-like small tiles at upload | New uploads get ~40–80KB cards; legacy falls back to original |
 | **Wall loads thumbs, not originals** | Stop prefetching full files for every card | Grid egress is the thumb; full file loads in the lightbox |
+| **Refresh expired signed URLs** | Tabs left open past the 12h sign TTL kept dead image tokens | Returning to the tab re-signs stale URLs; a failed `<img>` retries once with a fresh token; cache TTL follows the signed URL |
 
 ---
 

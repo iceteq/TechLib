@@ -7,21 +7,25 @@
 export type CachedSignedUrls = {
   full?: string;
   thumb?: string;
-  /** Epoch ms — stop serving after this (skewed before real JWT expiry). */
+  /** Epoch ms — earliest remaining URL expiry (skewed before real expiry). */
   expiresAt: number;
+  fullExpiresAt?: number;
+  thumbExpiresAt?: number;
 };
 
 /**
  * Bump when wall URL strategy changes so stale / broken thumbs are dropped.
  * v3 could cache signed URLs for missing `.wall.jpg` objects (404 at fetch).
  * v4 stored the original signed URL as the thumb and prefetched it.
+ * v5 could keep a 60s existence-check URL as if it lasted the 12h display TTL.
  */
-const STORAGE_KEY = 'techlib.signedUrlCache.v5';
+const STORAGE_KEY = 'techlib.signedUrlCache.v6';
 const LEGACY_STORAGE_KEYS = [
   'techlib.signedUrlCache.v1',
   'techlib.signedUrlCache.v2',
   'techlib.signedUrlCache.v3',
   'techlib.signedUrlCache.v4',
+  'techlib.signedUrlCache.v5',
 ];
 /** Drop cache entries this long before the signed TTL ends. */
 const EXPIRY_SKEW_MS = 60 * 60 * 1000; // 1h
@@ -35,6 +39,91 @@ function canUseSessionStorage(): boolean {
   } catch {
     return false;
   }
+}
+
+function skewForTtlMs(ttlMs: number): number {
+  return Math.min(EXPIRY_SKEW_MS, Math.floor(Math.max(ttlMs, 0) / 2));
+}
+
+function decodeJwtExpMs(token: string): number | null {
+  const payload = token.split('.')[1];
+  if (!payload) return null;
+  try {
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const pad =
+      normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
+    const json = JSON.parse(atob(normalized + pad)) as { exp?: unknown };
+    return typeof json.exp === 'number' ? json.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Read the JWT `exp` from a Supabase signed URL, if present. */
+export function signedUrlExpiryMs(url: string): number | null {
+  try {
+    const token = new URL(url, 'https://local.invalid').searchParams.get(
+      'token',
+    );
+    if (!token) return null;
+    return decodeJwtExpMs(token);
+  } catch {
+    return null;
+  }
+}
+
+function cacheExpiryForUrl(url: string, ttlSec: number): number {
+  const ttlMs = Math.max(60, ttlSec) * 1000;
+  let expiresAt = Date.now() + ttlMs - skewForTtlMs(ttlMs);
+  const jwtExp = signedUrlExpiryMs(url);
+  if (jwtExp != null) {
+    const remaining = jwtExp - Date.now();
+    expiresAt = Math.min(expiresAt, jwtExp - skewForTtlMs(remaining));
+  }
+  return expiresAt;
+}
+
+function liveUrlExpiry(
+  url: string | undefined,
+  recorded: number | undefined,
+  fallback: number,
+): number | undefined {
+  if (!url) return undefined;
+  let expiresAt = recorded ?? fallback;
+  const jwtExp = signedUrlExpiryMs(url);
+  if (jwtExp != null) {
+    const remaining = jwtExp - Date.now();
+    expiresAt = Math.min(expiresAt, jwtExp - skewForTtlMs(remaining));
+  }
+  return expiresAt;
+}
+
+function pruneEntry(
+  entry: CachedSignedUrls,
+  now: number,
+): CachedSignedUrls | null {
+  const fullExp = liveUrlExpiry(entry.full, entry.fullExpiresAt, entry.expiresAt);
+  const thumbExp = liveUrlExpiry(
+    entry.thumb,
+    entry.thumbExpiresAt,
+    entry.expiresAt,
+  );
+  const full =
+    entry.full && fullExp != null && fullExp > now ? entry.full : undefined;
+  const thumb =
+    entry.thumb && thumbExp != null && thumbExp > now ? entry.thumb : undefined;
+  if (!full && !thumb) return null;
+  const expiresAt = Math.min(
+    full && fullExp != null ? fullExp : Number.POSITIVE_INFINITY,
+    thumb && thumbExp != null ? thumbExp : Number.POSITIVE_INFINITY,
+  );
+  return {
+    full,
+    thumb,
+    expiresAt,
+    fullExpiresAt: full ? fullExp : undefined,
+    thumbExpiresAt: thumb ? thumbExp : undefined,
+  };
 }
 
 function hydrateFromSession() {
@@ -51,10 +140,9 @@ function hydrateFromSession() {
     const now = Date.now();
     for (const [path, entry] of Object.entries(parsed)) {
       if (!entry || typeof entry.expiresAt !== 'number') continue;
-      if (entry.expiresAt <= now) continue;
-      // Keep rows that have at least a wall thumb or full URL.
-      if (!entry.full && !entry.thumb) continue;
-      memory.set(path, entry);
+      const pruned = pruneEntry(entry, now);
+      if (!pruned) continue;
+      memory.set(path, pruned);
     }
   } catch {
     // ignore corrupt cache
@@ -67,11 +155,13 @@ function persistToSession() {
     const now = Date.now();
     const out: Record<string, CachedSignedUrls> = {};
     for (const [path, entry] of memory) {
-      if (entry.expiresAt <= now) {
+      const pruned = pruneEntry(entry, now);
+      if (!pruned) {
         memory.delete(path);
         continue;
       }
-      out[path] = entry;
+      memory.set(path, pruned);
+      out[path] = pruned;
     }
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(out));
   } catch {
@@ -83,11 +173,20 @@ export function getCachedSignedUrls(path: string): CachedSignedUrls | null {
   hydrateFromSession();
   const entry = memory.get(path);
   if (!entry) return null;
-  if (entry.expiresAt <= Date.now()) {
+  const pruned = pruneEntry(entry, Date.now());
+  if (!pruned) {
     memory.delete(path);
+    persistToSession();
     return null;
   }
-  return entry;
+  if (
+    pruned.full !== entry.full ||
+    pruned.thumb !== entry.thumb ||
+    pruned.expiresAt !== entry.expiresAt
+  ) {
+    memory.set(path, pruned);
+  }
+  return pruned;
 }
 
 export function putCachedSignedUrls(
@@ -97,14 +196,32 @@ export function putCachedSignedUrls(
 ): void {
   hydrateFromSession();
   const prev = memory.get(path);
-  const ttlMs = Math.max(60, ttlSec) * 1000;
-  // Never skew more than half the TTL (short TTLs would expire immediately).
-  const skew = Math.min(EXPIRY_SKEW_MS, Math.floor(ttlMs / 2));
-  const expiresAt = Date.now() + ttlMs - skew;
+  const prunedPrev = prev ? pruneEntry(prev, Date.now()) : null;
+  const full = patch.full ?? prunedPrev?.full;
+  const thumb = patch.thumb ?? prunedPrev?.thumb;
+  const fullExpiresAt = patch.full
+    ? cacheExpiryForUrl(patch.full, ttlSec)
+    : prunedPrev?.fullExpiresAt;
+  const thumbExpiresAt = patch.thumb
+    ? cacheExpiryForUrl(patch.thumb, ttlSec)
+    : prunedPrev?.thumbExpiresAt;
+  if (!full && !thumb) {
+    memory.delete(path);
+    persistToSession();
+    return;
+  }
+  const expiresAt = Math.min(
+    full && fullExpiresAt != null ? fullExpiresAt : Number.POSITIVE_INFINITY,
+    thumb && thumbExpiresAt != null
+      ? thumbExpiresAt
+      : Number.POSITIVE_INFINITY,
+  );
   memory.set(path, {
-    full: patch.full ?? prev?.full,
-    thumb: patch.thumb ?? prev?.thumb,
-    expiresAt: Math.max(expiresAt, prev?.expiresAt ?? 0),
+    full,
+    thumb,
+    expiresAt,
+    fullExpiresAt,
+    thumbExpiresAt,
   });
   persistToSession();
 }
