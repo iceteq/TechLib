@@ -8,6 +8,7 @@ import {
   ClipboardPaste,
   ImagePlus,
   Link2,
+  PenLine,
   Pin,
   Plus,
   Layers,
@@ -42,6 +43,8 @@ import {
   BulkGuidelineDialog,
   type BulkGuidelineEdit,
 } from './BulkGuidelineDialog';
+import { BulkUpdateInfoDialog } from './BulkUpdateInfoDialog';
+import type { UpdateInfoNotePatch } from '../../lib/bulkUpdateInfo';
 import styles from './NoteGrid.module.css';
 import { useJuiceBurst } from '../../lib/useJuiceBurst';
 import {
@@ -168,6 +171,7 @@ interface NoteGridProps {
     noteIds: string[],
     edit: BulkGuidelineEdit,
   ) => Promise<void>;
+  onUpdateNotesInfo?: (patches: UpdateInfoNotePatch[]) => Promise<void>;
   onCreateLabel?: (name: string) => Promise<Label>;
   /** Add a label to notes (merge), instead of replacing. */
   onAddLabel: (noteIds: string[], labelId: string) => Promise<void>;
@@ -250,6 +254,7 @@ export function NoteGrid({
   onLinkNotes,
   onUpdateNotes,
   onApplyGuidelineBulk,
+  onUpdateNotesInfo,
   onCreateLabel,
   onAddLabel,
   onClearLabel,
@@ -289,6 +294,7 @@ export function NoteGrid({
     loadCreateFabAction,
   );
   const [bulkGuidelineOpen, setBulkGuidelineOpen] = useState(false);
+  const [bulkUpdateInfoOpen, setBulkUpdateInfoOpen] = useState(false);
   const [imageDropActive, setImageDropActive] = useState(false);
   /** Group ids the user expanded past the preview strip. */
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
@@ -315,6 +321,7 @@ export function NoteGrid({
     selectionAnchorId.current = null;
     setMenu(null);
     setBulkGuidelineOpen(false);
+    setBulkUpdateInfoOpen(false);
   }, []);
 
   useEffect(() => {
@@ -505,6 +512,14 @@ export function NoteGrid({
     setMenu(null);
     await runBulk(() => onApplyGuidelineBulk(ids, edit), {
       celebrate: 'assign',
+    });
+  }
+
+  async function applyUpdateInfo(patches: UpdateInfoNotePatch[]) {
+    if (!onUpdateNotesInfo || patches.length === 0) return;
+    setBulkUpdateInfoOpen(false);
+    await runBulk(() => onUpdateNotesInfo(patches), {
+      clearAfter: true,
     });
   }
 
@@ -1240,6 +1255,26 @@ export function NoteGrid({
               </>
             ) : (
               <>
+            {onUpdateNotesInfo && (
+              <button
+                type="button"
+                className={styles.selectionAction}
+                onClick={() => {
+                  setMenu(null);
+                  setBulkUpdateInfoOpen(true);
+                }}
+                disabled={busy || !hasMutableSelection}
+                title={
+                  hasMutableSelection
+                    ? 'Edit description and special note'
+                    : 'You can only edit notes you created'
+                }
+              >
+                <PenLine size={14} />
+                Update info
+              </button>
+            )}
+
             <div className={styles.menuWrap}>
               <button
                 type="button"
@@ -1543,6 +1578,14 @@ export function NoteGrid({
           notes={notes.filter((note) => mutableSelectedIds.includes(note.id))}
           onApply={(edit) => void applyGuidelineBulk(edit)}
           onClose={() => setBulkGuidelineOpen(false)}
+        />
+      )}
+
+      {bulkUpdateInfoOpen && onUpdateNotesInfo && hasMutableSelection && (
+        <BulkUpdateInfoDialog
+          notes={notes.filter((note) => mutableSelectedIds.includes(note.id))}
+          onApply={applyUpdateInfo}
+          onClose={() => setBulkUpdateInfoOpen(false)}
         />
       )}
     </section>
