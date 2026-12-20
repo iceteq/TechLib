@@ -93,10 +93,7 @@ import {
 } from '../lib/guidelineLines';
 import type { BulkGuidelineEdit } from '../features/notes/BulkGuidelineDialog';
 import type { GuidelineLine } from '../lib/types';
-import {
-  clipboardHasPlainText,
-  clipboardImageFiles,
-} from '../lib/imageFiles';
+import { clipboardImageFiles } from '../lib/imageFiles';
 import * as store from '../lib/notesStore';
 import { setImageResignHandler } from '../lib/imageUrlRecovery';
 import { isCloudConfigured } from '../lib/supabaseClient';
@@ -1094,6 +1091,8 @@ export default function App({ session }: { session: Session | null }) {
   /** Authorship + soft lock: may mutate the currently open note. */
   const canMutateOpenNote =
     canEditActiveNote && !editLockedByOther && !editLock.checking;
+  const canMutateOpenNoteRef = useRef(canMutateOpenNote);
+  canMutateOpenNoteRef.current = canMutateOpenNote;
   const editorReadOnly = !canMutateOpenNote || activeNoteIsBinned;
   const editLockHolderLabel =
     editLockedByOther && editLock.lock
@@ -1911,7 +1910,9 @@ export default function App({ session }: { session: Session | null }) {
     noteId: string,
     files: FileList | File[],
   ) {
-    const target = notes.find((n) => n.id === noteId);
+    const target =
+      notesRef.current.find((n) => n.id === noteId) ??
+      binnedNotesRef.current.find((n) => n.id === noteId);
     if (!target || !noteMutable(target.createdBy)) return;
     const list = Array.from(files);
     if (list.length === 0) return;
@@ -1939,6 +1940,9 @@ export default function App({ session }: { session: Session | null }) {
         }
         setImageBusyCount((count) => Math.max(0, count - 1));
       }
+    } catch (err) {
+      console.error('add image failed', err);
+      setNotice('Could not add image');
     } finally {
       setImageBusyCount(0);
       setImageBusyNoteId(null);
@@ -1946,8 +1950,9 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   async function handleAddImages(files: FileList | File[]) {
-    if (!canMutateOpenNote || !activeNoteId) return;
-    await handleAddImagesToNote(activeNoteId, files);
+    const noteId = activeNoteIdRef.current;
+    if (!canMutateOpenNoteRef.current || !noteId) return;
+    await handleAddImagesToNote(noteId, files);
   }
 
   async function createNoteFromImages(files: File[]) {
@@ -1985,6 +1990,9 @@ export default function App({ session }: { session: Session | null }) {
         }
         setImageBusyCount((count) => Math.max(0, count - 1));
       }
+    } catch (err) {
+      console.error('paste image create failed', err);
+      setNotice('Could not add image');
     } finally {
       setImageBusyCount(0);
       setImageBusyNoteId(null);
@@ -2512,21 +2520,32 @@ export default function App({ session }: { session: Session | null }) {
   handleAddImagesRef.current = handleAddImages;
   const createNoteFromImagesRef = useRef(createNoteFromImages);
   createNoteFromImagesRef.current = createNoteFromImages;
+  const pasteContextRef = useRef({
+    canEdit,
+    pasteOpen,
+    view,
+    activeNoteId,
+  });
+  pasteContextRef.current = { canEdit, pasteOpen, view, activeNoteId };
 
   useEffect(() => {
     async function onPaste(e: ClipboardEvent) {
-      if (!canEdit || pasteOpen || view !== 'notes') return;
+      const pasteContext = pasteContextRef.current;
+      if (
+        !pasteContext.canEdit ||
+        pasteContext.pasteOpen ||
+        pasteContext.view !== 'notes'
+      ) {
+        return;
+      }
 
       const images = clipboardImageFiles(e.clipboardData);
       if (images.length === 0) return;
 
-      // Prefer normal text paste inside fields when clipboard has text.
-      if (isEditableTarget(e.target) && clipboardHasPlainText(e.clipboardData)) {
-        return;
-      }
-
+      // Image files win over text. Copied photos often include a caption or URL,
+      // and a focused part-number field would otherwise swallow the picture.
       e.preventDefault();
-      if (activeNoteId) {
+      if (pasteContext.activeNoteId) {
         await handleAddImagesRef.current(images);
         return;
       }
@@ -2536,14 +2555,7 @@ export default function App({ session }: { session: Session | null }) {
 
     window.addEventListener('paste', onPaste);
     return () => window.removeEventListener('paste', onPaste);
-  }, [
-    activeNoteId,
-    pasteOpen,
-    view,
-    filterLabelIds,
-    refresh,
-    canEdit,
-  ]);
+  }, []);
 
   // B toggles barcode visibility on cards / editor / collection (View options).
   useEffect(() => {
