@@ -25,7 +25,7 @@ import {
 } from './guidelineLines';
 import { normalizeAskItems } from './noteAskItems';
 import { fetchLibraryOwnerId } from './workspace';
-import { linkKey, meshLinkPairs, normalizeLinkPair } from './noteLinks';
+import { linkKey, normalizeLinkPair, pairsForLinkAction } from './noteLinks';
 import { NOTE_PREVIEW_IMAGE_LIMIT } from './config';
 import {
   forgetCachedSignedUrl,
@@ -1928,9 +1928,9 @@ export async function listNoteLinks(): Promise<NoteLink[]> {
 
 export async function linkNotes(
   noteIds: string[],
-  options?: { mutableNoteIds?: ReadonlySet<string> },
+  options?: { mutableNoteIds?: ReadonlySet<string>; hubId?: string },
 ): Promise<{ links: NoteLink[]; created: NoteLink[] }> {
-  let pairs = meshLinkPairs(noteIds);
+  let pairs = pairsForLinkAction(noteIds, options?.hubId);
   const owned = options?.mutableNoteIds;
   if (owned) {
     pairs = pairs.filter(

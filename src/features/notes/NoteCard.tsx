@@ -31,6 +31,7 @@ import type {
   PhotoSource,
   StockLocation,
 } from '../../lib/types';
+import type { SearchHitReason } from '../../lib/searchNotes';
 import { Barcode } from '../barcodes/Barcode';
 import { PhotoSourcePill } from '../images/PhotoSourcePill';
 import { LabelChip } from '../labels/LabelChip';
@@ -218,6 +219,11 @@ interface NoteCardProps {
   /** Notes sharing this part number (incl. self). Show when > 1. */
   relatedCount?: number;
   onShowRelated?: (noteId: string) => void;
+  /** Explicit used-with links (excluding self). Show when > 0. */
+  usedWithCount?: number;
+  onShowUsedWith?: (noteId: string) => void;
+  /** Why this card appeared in search results. */
+  searchHitReason?: SearchHitReason | null;
   /** After tapping the part number copies it (host shows a toast / marker). */
   onPartNumberCopied?: (noteId: string, partNumber: string) => void;
   /** True when this card is the latest part number copied in this session. */
@@ -275,6 +281,9 @@ export const NoteCard = memo(function NoteCard({
   searchQuery = '',
   relatedCount = 0,
   onShowRelated,
+  usedWithCount = 0,
+  onShowUsedWith,
+  searchHitReason = null,
   onPartNumberCopied,
   partNumberCopied = false,
   priorityImage = false,
@@ -694,6 +703,24 @@ export const NoteCard = memo(function NoteCard({
                 ×{relatedCount}
               </button>
             )}
+            {usedWithCount > 0 && onShowUsedWith && (
+              <button
+                type="button"
+                className={`${styles.relatedBtn} ${styles.usedWithBtn}`}
+                title={`Show ${usedWithCount} used-with ${
+                  usedWithCount === 1 ? 'note' : 'notes'
+                }`}
+                aria-label={`Used with ${usedWithCount} ${
+                  usedWithCount === 1 ? 'note' : 'notes'
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowUsedWith(note.id);
+                }}
+              >
+                used with {usedWithCount}
+              </button>
+            )}
             {showAge && (
               <div className={styles.titleMeta}>
                 <time
@@ -787,6 +814,12 @@ export const NoteCard = memo(function NoteCard({
             </div>
           )}
         </div>
+        {searchHitReason === 'usedWith' && (
+          <p className={styles.searchReason}>used with</p>
+        )}
+        {searchHitReason === 'mentioned' && (
+          <p className={styles.searchReason}>mentioned</p>
+        )}
         {showBarcodes && note.title.trim() && (
           <div className={styles.barcode}>
             <Barcode title={note.title} compact />

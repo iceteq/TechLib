@@ -1,6 +1,7 @@
 import type {
   Label,
   NoteDisposition,
+  NoteLink,
   NoteType,
   NoteWithUrls,
   NotesView,
@@ -15,6 +16,12 @@ import {
   resolveGuidelineLines,
 } from './guidelineLines';
 import { noteActivityAt } from './noteActivity';
+import { relatedIdsFromLinks } from './noteLinks';
+
+/** Rank for notes included only because they are used with a title hit. */
+export const USED_WITH_SEARCH_RANK = 65;
+
+export type SearchHitReason = 'part' | 'usedWith' | 'mentioned';
 
 function searchTokens(query: string): string[] {
   return query
@@ -198,6 +205,108 @@ function noteSearchRankAnd(
   return Math.round(total / tokens.length);
 }
 
+function titleMatchesTerm(note: NoteWithUrls, term: string): boolean {
+  const tokens = searchTokens(term);
+  if (tokens.length === 0) return false;
+  const title = note.title.toLowerCase();
+  const phrase = tokens.join(' ');
+  if (title === phrase || title.startsWith(phrase) || title.includes(phrase)) {
+    return true;
+  }
+  return tokens.every((token) => title.includes(token));
+}
+
+/** True when the part number / title itself matches the query. */
+export function noteTitleMatchesSearch(
+  note: NoteWithUrls,
+  query: string,
+  orTerms: string[] = [],
+): boolean {
+  if (orTerms.length > 0) {
+    return orTerms.some((term) => titleMatchesTerm(note, term));
+  }
+  return titleMatchesTerm(note, query);
+}
+
+function noteInView(note: NoteWithUrls, view: NotesView): boolean {
+  if (view === 'collection') return false;
+  if (view !== 'bin') {
+    if (view === 'archive' ? !note.archived : note.archived) return false;
+  }
+  return true;
+}
+
+function proseMentionsQuery(
+  note: NoteWithUrls,
+  query: string,
+  orTerms: string[],
+): boolean {
+  const terms = orTerms.length > 0 ? orTerms : [query];
+  const hay = [
+    note.description,
+    note.specialCase ?? '',
+    guidelineLinesSearchText(resolveGuidelineLines(note)),
+  ]
+    .join('\n')
+    .toLowerCase();
+  return terms.some((term) => {
+    const tokens = searchTokens(term);
+    if (tokens.length === 0) return false;
+    return tokens.every((token) => hay.includes(token));
+  });
+}
+
+/**
+ * Why a search result appeared. Null when search is inactive or the note
+ * matched on a non-prose field (label, type, stock) without a title hit.
+ */
+export function searchHitReason(
+  note: NoteWithUrls,
+  query: string,
+  orTerms: string[],
+  options: {
+    links: NoteLink[];
+    notesById: Map<string, NoteWithUrls>;
+  },
+): SearchHitReason | null {
+  if (!query.trim() && orTerms.length === 0) return null;
+  if (noteTitleMatchesSearch(note, query, orTerms)) return 'part';
+  const neighborIds = relatedIdsFromLinks(options.links, note.id);
+  for (const id of neighborIds) {
+    const neighbor = options.notesById.get(id);
+    if (neighbor && noteTitleMatchesSearch(neighbor, query, orTerms)) {
+      return 'usedWith';
+    }
+  }
+  if (proseMentionsQuery(note, query, orTerms)) return 'mentioned';
+  return null;
+}
+
+function usedWithNeighborIds(
+  notes: NoteWithUrls[],
+  links: NoteLink[],
+  query: string,
+  orTerms: string[],
+  view: NotesView,
+): Set<string> {
+  const byId = new Map(notes.map((n) => [n.id, n]));
+  const ids = new Set<string>();
+  if (!query.trim() && orTerms.length === 0) return ids;
+  for (const note of notes) {
+    if (note.deletedAt != null && view !== 'bin') continue;
+    if (!noteInView(note, view)) continue;
+    if (!noteTitleMatchesSearch(note, query, orTerms)) continue;
+    for (const neighborId of relatedIdsFromLinks(links, note.id)) {
+      const neighbor = byId.get(neighborId);
+      if (!neighbor) continue;
+      if (neighbor.deletedAt != null && view !== 'bin') continue;
+      if (!noteInView(neighbor, view)) continue;
+      ids.add(neighborId);
+    }
+  }
+  return ids;
+}
+
 export function filterNotes(
   notes: NoteWithUrls[],
   labels: Label[],
@@ -214,42 +323,57 @@ export function filterNotes(
     categoryId: string | null;
     /** Stock id, UNSET_STOCK_FILTER for no stock, or null for any. */
     stockId: string | null;
+    /**
+     * When set and a search is active, also include used-with neighbors of
+     * notes whose part number matches the query.
+     */
+    noteLinks?: NoteLink[];
   },
 ): NoteWithUrls[] {
   const orTerms = options.orTerms ?? [];
+  const q = options.search.trim();
+  const hasQuery = orTerms.length > 0 || Boolean(q);
+  const neighborIds =
+    hasQuery && options.noteLinks
+      ? usedWithNeighborIds(
+          notes,
+          options.noteLinks,
+          options.search,
+          orTerms,
+          options.view,
+        )
+      : new Set<string>();
+
   const filtered = notes.filter((note) => {
-    if (options.view === 'collection') return false;
-    // Bin shows soft-deleted notes regardless of archived flag.
-    if (options.view !== 'bin') {
-      if (options.view === 'archive' ? !note.archived : note.archived) {
-        return false;
-      }
-    }
+    if (!noteInView(note, options.view)) return false;
+    const isUsedWithNeighbor = neighborIds.has(note.id);
     if (
       options.labelIds.length > 0 &&
       !options.labelIds.every((id) => note.labelIds.includes(id))
     ) {
-      return false;
+      if (!isUsedWithNeighbor) return false;
     }
     if (
       options.disposition &&
       !noteMatchesDispositionFilter(note, options.disposition)
     ) {
-      return false;
+      if (!isUsedWithNeighbor) return false;
     }
     if (options.categoryId === UNSET_TYPE_FILTER) {
-      if (note.categoryId) return false;
+      if (note.categoryId && !isUsedWithNeighbor) return false;
     } else if (
       options.categoryId &&
       !noteMatchesTypeFilter(note.categoryId, options.categoryId, noteTypes)
     ) {
-      return false;
+      if (!isUsedWithNeighbor) return false;
     }
     if (options.stockId === UNSET_STOCK_FILTER) {
-      if (note.stockId) return false;
+      if (note.stockId && !isUsedWithNeighbor) return false;
     } else if (options.stockId && note.stockId !== options.stockId) {
-      return false;
+      if (!isUsedWithNeighbor) return false;
     }
+    if (!hasQuery) return true;
+    if (isUsedWithNeighbor) return true;
     return matchesNoteSearch(
       note,
       labels,
@@ -260,31 +384,30 @@ export function filterNotes(
     );
   });
 
-  const q = options.search.trim();
-  const hasQuery = orTerms.length > 0 || Boolean(q);
   if (!hasQuery) {
     return [...filtered].sort(
       (a, b) => noteActivityAt(b) - noteActivityAt(a),
     );
   }
 
+  const rankFor = (note: NoteWithUrls): number => {
+    const direct = noteSearchRank(
+      note,
+      labels,
+      stockLocations,
+      noteTypes,
+      q,
+      orTerms,
+    );
+    if (neighborIds.has(note.id)) {
+      return Math.max(direct, USED_WITH_SEARCH_RANK);
+    }
+    return direct;
+  };
+
   return [...filtered].sort((a, b) => {
-    const rankA = noteSearchRank(
-      a,
-      labels,
-      stockLocations,
-      noteTypes,
-      q,
-      orTerms,
-    );
-    const rankB = noteSearchRank(
-      b,
-      labels,
-      stockLocations,
-      noteTypes,
-      q,
-      orTerms,
-    );
+    const rankA = rankFor(a);
+    const rankB = rankFor(b);
     if (rankB !== rankA) return rankB - rankA;
     return noteActivityAt(b) - noteActivityAt(a);
   });

@@ -1,0 +1,84 @@
+.wrap {
+  position: relative;
+  margin-top: 0.35rem;
+}
+
+.inputRow {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.inputRowFocus {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.inputIcon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.menu {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-height: 220px;
+  overflow: auto;
+  z-index: 2;
+}
+
+.option {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.65rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.option:hover,
+.optionActive {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.optionTitle {
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+
+.optionType {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}

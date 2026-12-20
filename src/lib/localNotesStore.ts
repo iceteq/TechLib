@@ -21,7 +21,7 @@ import {
   resolveGuidelineLines,
 } from './guidelineLines';
 import { normalizeAskItems } from './noteAskItems';
-import { linkKey, meshLinkPairs, normalizeLinkPair } from './noteLinks';
+import { linkKey, normalizeLinkPair, pairsForLinkAction } from './noteLinks';
 import { NoteUpdateConflictError } from './noteUpdateConflict';
 import { parsePhotoSource } from './photoSources';
 import { noteActivityAt, patchBumpsWallActivity } from './noteActivity';
@@ -995,12 +995,12 @@ export async function listNoteLinks(): Promise<NoteLink[]> {
     .sort((a, b) => linkKey(a).localeCompare(linkKey(b)));
 }
 
-/** Link every pair among noteIds (full mesh). Returns newly created pairs. */
+/** Link notes as used-with pairs (star around hub when 3+). Returns newly created pairs. */
 export async function linkNotes(
   noteIds: string[],
-  options?: { mutableNoteIds?: ReadonlySet<string> },
+  options?: { mutableNoteIds?: ReadonlySet<string>; hubId?: string },
 ): Promise<{ links: NoteLink[]; created: NoteLink[] }> {
-  let pairs = meshLinkPairs(noteIds);
+  let pairs = pairsForLinkAction(noteIds, options?.hubId);
   const owned = options?.mutableNoteIds;
   if (owned) {
     pairs = pairs.filter(

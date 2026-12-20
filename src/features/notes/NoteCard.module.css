@@ -497,8 +497,12 @@
   transition: opacity var(--transition), color var(--transition);
 }
 
+.usedWithBtn {
+  opacity: 0.78;
+}
+
 @media (hover: hover) and (pointer: fine) {
-  .relatedBtn {
+  .relatedBtn:not(.usedWithBtn) {
     opacity: 0;
     pointer-events: none;
   }
@@ -529,6 +533,15 @@
   opacity: 0.82;
   transform: scale(0.92);
   transform-origin: center top;
+}
+
+.searchReason {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+  text-transform: lowercase;
 }
 
 .description {

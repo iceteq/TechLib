@@ -38,10 +38,12 @@ import {
 import { resolveWallGroupBy, type WallGroupBy } from '../../lib/viewPrefs';
 import { SHOW_GUIDELINES } from '../../lib/config';
 import { NoteCard } from './NoteCard';
+import { LinkHubDialog } from './LinkHubDialog';
 import {
   BulkGuidelineDialog,
   type BulkGuidelineEdit,
 } from './BulkGuidelineDialog';
+import type { SearchHitReason } from '../../lib/searchNotes';
 import styles from './NoteGrid.module.css';
 import { useJuiceBurst } from '../../lib/useJuiceBurst';
 import {
@@ -150,8 +152,8 @@ interface NoteGridProps {
   onIncrementCollection?: (noteId: string) => void | Promise<void>;
   /** Remove one unit from the collection from the wall card. */
   onDecrementCollection?: (noteId: string) => void | Promise<void>;
-  /** Link selected notes to each other (undirected full mesh). */
-  onLinkNotes?: (noteIds: string[]) => Promise<void>;
+  /** Link selected notes as used-with. 3+ notes pass a hub id. */
+  onLinkNotes?: (noteIds: string[], hubId?: string) => Promise<void>;
   onUpdateNotes: (
     noteIds: string[],
     patch: {
@@ -184,6 +186,15 @@ interface NoteGridProps {
   /** Family size by note id (same part number). */
   relatedCountByNoteId?: Record<string, number>;
   onShowRelated?: (noteId: string) => void;
+  /** Used-with neighbor count by note id. */
+  usedWithCountByNoteId?: Record<string, number>;
+  onShowUsedWith?: (noteId: string) => void;
+  /** Wall filter: show this note and its used-with neighbors. */
+  usedWithHubId?: string | null;
+  usedWithHubLabel?: string | null;
+  onClearUsedWith?: () => void;
+  /** Search hit reason by note id. */
+  searchHitReasonByNoteId?: Record<string, SearchHitReason>;
   /** Toast / marker host: part number was copied from a wall card title. */
   onPartNumberCopied?: (noteId: string, partNumber: string) => void;
   /** Note id of the latest part number copied this session. */
@@ -263,6 +274,12 @@ export function NoteGrid({
   onClearRelatedPart,
   relatedCountByNoteId = {},
   onShowRelated,
+  usedWithCountByNoteId = {},
+  onShowUsedWith,
+  usedWithHubId = null,
+  usedWithHubLabel = null,
+  onClearUsedWith,
+  searchHitReasonByNoteId = {},
   onPartNumberCopied,
   lastCopiedNoteId = null,
   onRequestWallImageUrl,
@@ -284,6 +301,7 @@ export function NoteGrid({
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<BulkMenu>(null);
+  const [linkHubNotes, setLinkHubNotes] = useState<NoteWithUrls[] | null>(null);
   const [fabOpen, setFabOpen] = useState(false);
   const [primaryCreate, setPrimaryCreate] = useState<CreateFabAction>(
     loadCreateFabAction,
@@ -458,7 +476,19 @@ export function NoteGrid({
     if (!onLinkNotes) return;
     const ids = [...selectedIds];
     if (ids.length < 2) return;
+    if (ids.length > 2) {
+      setLinkHubNotes(notes.filter((n) => selectedIds.has(n.id)));
+      return;
+    }
     await runBulk(() => onLinkNotes(ids), { clearAfter: true });
+  }
+
+  async function handlePickLinkHub(hubId: string) {
+    if (!onLinkNotes) return;
+    const ids = [...selectedIds];
+    setLinkHubNotes(null);
+    if (ids.length < 2) return;
+    await runBulk(() => onLinkNotes(ids, hubId), { clearAfter: true });
   }
 
   async function handleArchiveSelected(archived: boolean) {
@@ -630,7 +660,7 @@ export function NoteGrid({
       filterCategoryId ||
       filterStockId ||
       hasSearch ||
-      relatedPartKey,
+      relatedPartKey || usedWithHubId,
   );
   /** Stock (or type) as a place — heading names it instead of “Filtered notes”. */
   const inStockPlace = Boolean(stockText);
@@ -646,8 +676,12 @@ export function NoteGrid({
   else if (isBin) heading = 'Bin';
   else if (relatedPartKey) {
     heading = relatedPartLabel
-      ? `Related · ${relatedPartLabel}`
-      : 'Related notes';
+      ? `Same part # · ${relatedPartLabel}`
+      : 'Same part number';
+  } else if (usedWithHubId) {
+    heading = usedWithHubLabel
+      ? `Used with · ${usedWithHubLabel}`
+      : 'Used with';
   } else if (inStockPlace && stockText) heading = stockText;
   else if (inTypePlace && typeText) heading = typeText;
   else if (hasFilters) heading = 'Filtered notes';
@@ -826,6 +860,17 @@ export function NoteGrid({
               <X size={14} />
             </button>
           )}
+          {usedWithHubId && onClearUsedWith && (
+            <button
+              type="button"
+              className={`${styles.chip} ${styles.chipMeta}`}
+              onClick={onClearUsedWith}
+              title="Clear used-with filter"
+            >
+              Used with: {usedWithHubLabel || 'linked notes'}
+              <X size={14} />
+            </button>
+          )}
           {SHOW_GUIDELINES && statusText && (
             <button
               type="button"
@@ -901,6 +946,7 @@ export function NoteGrid({
                 inStockPlace &&
                 !hasSearch &&
                 !relatedPartKey &&
+                !usedWithHubId &&
                 !statusText &&
                 !typeText &&
                 filterLabels.length === 0
@@ -911,6 +957,7 @@ export function NoteGrid({
               {inStockPlace &&
               !hasSearch &&
               !relatedPartKey &&
+              !usedWithHubId &&
               !statusText &&
               !typeText &&
               filterLabels.length === 0
@@ -1045,6 +1092,9 @@ export function NoteGrid({
                       searchQuery={searchQuery}
                       relatedCount={relatedCountByNoteId[note.id] ?? 0}
                       onShowRelated={onShowRelated}
+                      usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
+                      onShowUsedWith={onShowUsedWith}
+                      searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
                       onPartNumberCopied={onPartNumberCopied}
                       partNumberCopied={lastCopiedNoteId === note.id}
                       priorityImage={priorityImageIds.has(note.id)}
@@ -1169,6 +1219,9 @@ export function NoteGrid({
               searchQuery={searchQuery}
               relatedCount={relatedCountByNoteId[note.id] ?? 0}
               onShowRelated={onShowRelated}
+              usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
+              onShowUsedWith={onShowUsedWith}
+              searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
               onPartNumberCopied={onPartNumberCopied}
               partNumberCopied={lastCopiedNoteId === note.id}
               priorityImage={priorityImageIds.has(note.id)}
@@ -1543,6 +1596,13 @@ export function NoteGrid({
           notes={notes.filter((note) => mutableSelectedIds.includes(note.id))}
           onApply={(edit) => void applyGuidelineBulk(edit)}
           onClose={() => setBulkGuidelineOpen(false)}
+        />
+      )}
+      {linkHubNotes && linkHubNotes.length > 2 && (
+        <LinkHubDialog
+          notes={linkHubNotes}
+          onPick={(hubId) => void handlePickLinkHub(hubId)}
+          onClose={() => setLinkHubNotes(null)}
         />
       )}
     </section>

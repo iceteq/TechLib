@@ -21,7 +21,6 @@ import {
 import { autosizeTextarea } from '../../lib/autosizeTextarea';
 import { BACKGROUNDS, getBackground } from '../../lib/backgrounds';
 import { dataTransferImageFiles } from '../../lib/imageFiles';
-import { mergeRelatedIds } from '../../lib/noteLinks';
 import { noteTypeById, noteTypePathLabel } from '../../lib/noteTypes';
 import { relatedIdsByPartNumber } from '../../lib/partNumber';
 import { useJuiceBurst } from '../../lib/useJuiceBurst';
@@ -40,6 +39,7 @@ import { Barcode } from '../barcodes/Barcode';
 import { ImageGallery } from '../images/ImageGallery';
 import { PhotoSourcePill } from '../images/PhotoSourcePill';
 import { RelatedSection, type RelatedNoteEntry } from './RelatedSection';
+import { UsedWithPicker } from './UsedWithPicker';
 import { DescriptionField } from '../labels/DescriptionField';
 import { LabelChip } from '../labels/LabelChip';
 import {
@@ -119,8 +119,12 @@ interface NoteEditorProps {
   relatedNotes?: RelatedNoteEntry[];
   onOpenRelated?: (noteId: string) => void;
   onRemoveRelated?: (noteId: string) => Promise<void>;
+  /** Link this note to another as used-with. */
+  onAddUsedWith?: (noteId: string) => Promise<void>;
   /** Jump to wall filtered to this part-number family (uses draft title). */
   onShowAllRelated?: (title: string) => void;
+  /** Jump to wall filtered to this note’s used-with set. */
+  onShowAllUsedWith?: (noteId: string) => void;
   /** Soft lock: another member is editing this note. */
   editLockHolder?: string | null;
   /** Claim/get still in flight — show checking banner. */
@@ -165,7 +169,9 @@ export function NoteEditor({
   relatedNotes = [],
   onOpenRelated,
   onRemoveRelated,
+  onAddUsedWith,
   onShowAllRelated,
+  onShowAllUsedWith,
   editLockHolder = null,
   editLockChecking = false,
   editLockUncertain = false,
@@ -249,27 +255,28 @@ export function NoteEditor({
   const linkedIds = relatedNotes
     .filter((entry) => !entry.auto)
     .map((entry) => entry.note.id);
-  const linkedIdSet = new Set(linkedIds);
   const notesById = new Map(notes.map((n) => [n.id, n]));
-  const displayRelatedNotes: RelatedNoteEntry[] = mergeRelatedIds(
-    linkedIds,
-    draftPartIds,
-  )
-    .map((id) => {
-      const sibling = notesById.get(id);
-      if (!sibling || sibling.deletedAt != null) return null;
-      return {
-        note: sibling,
-        auto: !linkedIdSet.has(id),
-      } satisfies RelatedNoteEntry;
-    })
-    .filter((entry): entry is RelatedNoteEntry => entry != null)
-    .sort((a, b) => {
-      if (a.auto !== b.auto) return a.auto ? -1 : 1;
-      return (a.note.title || '').localeCompare(b.note.title || '', undefined, {
-        sensitivity: 'base',
-      });
+  const byTitle = (a: NoteWithUrls, b: NoteWithUrls) =>
+    (a.title || '').localeCompare(b.title || '', undefined, {
+      sensitivity: 'base',
     });
+  const samePartNotes = draftPartIds
+    .map((id) => notesById.get(id))
+    .filter((n): n is NoteWithUrls => n != null && n.deletedAt == null)
+    .sort(byTitle);
+  const samePartIdSet = new Set(samePartNotes.map((n) => n.id));
+  const usedWithNotes = linkedIds
+    .map((id) => notesById.get(id))
+    .filter(
+      (n): n is NoteWithUrls =>
+        n != null && n.deletedAt == null && !samePartIdSet.has(n.id),
+    )
+    .sort(byTitle);
+  const usedWithExcludeIds = new Set<string>([
+    note.id,
+    ...samePartNotes.map((n) => n.id),
+    ...usedWithNotes.map((n) => n.id),
+  ]);
   const existingPartCount = draftPartIds.length;
 
   const imageBusy = imageBusyCount > 0;
@@ -1478,11 +1485,14 @@ export function NoteEditor({
               </button>
             </div>
 
-            {displayRelatedNotes.length > 0 && (
+            {(samePartNotes.length > 0 ||
+              usedWithNotes.length > 0 ||
+              (!readOnly && onAddUsedWith)) && (
               <RelatedSection
                 sectionRef={relatedSectionRef}
                 highlighted={relatedHighlight}
-                relatedNotes={displayRelatedNotes}
+                samePartNotes={samePartNotes}
+                usedWithNotes={usedWithNotes}
                 noteTypes={noteTypes}
                 readOnly={readOnly}
                 onOpen={(id) => onOpenRelated?.(id)}
@@ -1491,6 +1501,21 @@ export function NoteEditor({
                   existingPartCount > 0 && onShowAllRelated
                     ? () => onShowAllRelated(title)
                     : undefined
+                }
+                onShowAllUsedWith={
+                  usedWithNotes.length > 0 && onShowAllUsedWith
+                    ? () => onShowAllUsedWith(note.id)
+                    : undefined
+                }
+                usedWithPicker={
+                  !readOnly && onAddUsedWith ? (
+                    <UsedWithPicker
+                      notes={notes}
+                      noteTypes={noteTypes}
+                      excludeIds={usedWithExcludeIds}
+                      onPick={onAddUsedWith}
+                    />
+                  ) : undefined
                 }
               />
             )}

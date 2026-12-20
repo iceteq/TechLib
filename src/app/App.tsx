@@ -57,13 +57,19 @@ import {
   filterNotes,
   noteIsSorted,
   resolveListSearch,
+  searchHitReason,
   stockLabel,
+  type SearchHitReason,
 } from '../lib/searchNotes';
 import { noteTypeDeleteIds, noteTypePathLabel } from '../lib/noteTypes';
 import { loadRecentOpens, touchRecentOpen } from '../lib/recentOpens';
 import { compareWallNotes, sortWallNotes } from '../lib/sortWallNotes';
 import { noteActivityAt, patchBumpsWallActivity } from '../lib/noteActivity';
-import { relatedIdsFromLinks, mergeRelatedIds } from '../lib/noteLinks';
+import {
+  relatedIdsFromLinks,
+  mergeRelatedIds,
+  usedWithCountByNoteId,
+} from '../lib/noteLinks';
 import {
   normalizePartNumber,
   noteMatchesPartNumberKey,
@@ -391,6 +397,9 @@ export default function App({ session }: { session: Session | null }) {
   /** Wall filter: show only notes with this normalized part number. */
   const [relatedPartKey, setRelatedPartKey] = useState<string | null>(null);
   const [relatedPartLabel, setRelatedPartLabel] = useState<string | null>(null);
+  /** Wall filter: hub note plus its used-with neighbors. */
+  const [usedWithHubId, setUsedWithHubId] = useState<string | null>(null);
+  const [usedWithHubLabel, setUsedWithHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
   /** Note ids waiting to pulse on the wall after a capture create. */
@@ -858,12 +867,20 @@ export default function App({ session }: { session: Session | null }) {
         disposition: view === 'notes' ? activeDispositionFilter : null,
         categoryId: view === 'notes' ? filterCategoryId : null,
         stockId: view === 'notes' ? filterStockId : null,
+        noteLinks,
       },
     );
     if (relatedPartKey && view === 'notes') {
       filtered = filtered.filter((n) =>
         noteMatchesPartNumberKey(n, relatedPartKey),
       );
+    }
+    if (usedWithHubId && view === 'notes') {
+      const ids = new Set([
+        usedWithHubId,
+        ...relatedIdsFromLinks(noteLinks, usedWithHubId),
+      ]);
+      filtered = filtered.filter((n) => ids.has(n.id));
     }
     // Keep search relevance ordering; apply wall sort only when browsing.
     if (wallSearch.search.trim() || wallSearch.orTerms.length > 0) {
@@ -886,6 +903,8 @@ export default function App({ session }: { session: Session | null }) {
     viewPrefs.sort,
     openedAtById,
     relatedPartKey,
+    usedWithHubId,
+    noteLinks,
   ]);
 
   useEffect(() => {
@@ -1004,6 +1023,42 @@ export default function App({ session }: { session: Session | null }) {
     }
     return map;
   }, [notes]);
+
+  const usedWithCounts = useMemo(() => {
+    const live = new Set(
+      notes.filter((n) => n.deletedAt == null).map((n) => n.id),
+    );
+    return usedWithCountByNoteId(noteLinks, live);
+  }, [notes, noteLinks]);
+
+  const searchHitReasonByNoteId = useMemo(() => {
+    const hasQuery =
+      Boolean(wallSearch.search.trim()) || wallSearch.orTerms.length > 0;
+    if (!hasQuery) return {} as Record<string, SearchHitReason>;
+    const source = view === 'bin' ? binnedNotes : notes;
+    const notesById = new Map(source.map((n) => [n.id, n]));
+    const map: Record<string, SearchHitReason> = {};
+    for (const note of visibleNotes) {
+      const reason = searchHitReason(
+        note,
+        wallSearch.search,
+        wallSearch.orTerms,
+        { links: noteLinks, notesById },
+      );
+      if (reason === 'usedWith' || reason === 'mentioned') {
+        map[note.id] = reason;
+      }
+    }
+    return map;
+  }, [
+    visibleNotes,
+    wallSearch.search,
+    wallSearch.orTerms,
+    noteLinks,
+    notes,
+    binnedNotes,
+    view,
+  ]);
 
   const activeNote =
     notes.find((n) => n.id === activeNoteId) ??
@@ -1203,6 +1258,8 @@ export default function App({ session }: { session: Session | null }) {
     setOrTerms([]);
     setRelatedPartKey(null);
     setRelatedPartLabel(null);
+    setUsedWithHubId(null);
+    setUsedWithHubLabel(null);
   }
 
   /** Leave the stock place; unpin unless only clearing temporary “No stock”. */
@@ -1235,7 +1292,8 @@ export default function App({ session }: { session: Session | null }) {
       filterCategoryId == null &&
       !search.trim() &&
       orTerms.length === 0 &&
-      relatedPartKey == null;
+      relatedPartKey == null &&
+      usedWithHubId == null;
     clearEphemeralFilters();
     if (onlyStock) leaveStock();
   }
@@ -1250,6 +1308,8 @@ export default function App({ session }: { session: Session | null }) {
     setView('notes');
     setRelatedPartKey(null);
     setRelatedPartLabel(null);
+    setUsedWithHubId(null);
+    setUsedWithHubLabel(null);
     setFilterStockId(stockId);
     if (stockId !== UNSET_STOCK_FILTER && canEdit) {
       setCreateDefaults((current) => {
@@ -1275,6 +1335,20 @@ export default function App({ session }: { session: Session | null }) {
     leaveStock();
     setRelatedPartKey(key);
     setRelatedPartLabel(partNumberLabel(title) || key);
+    setUsedWithHubId(null);
+    setUsedWithHubLabel(null);
+    setActiveNoteId(null);
+    setSidebarOpen(false);
+  }
+
+  function showUsedWithForNote(noteId: string) {
+    const note = notes.find((n) => n.id === noteId);
+    if (!note) return;
+    setView('notes');
+    clearEphemeralFilters();
+    leaveStock();
+    setUsedWithHubId(note.id);
+    setUsedWithHubLabel(partNumberLabel(note.title) || 'this part');
     setActiveNoteId(null);
     setSidebarOpen(false);
   }
@@ -2100,7 +2174,7 @@ export default function App({ session }: { session: Session | null }) {
     await replaceUndoAction({ kind: 'cart-clear', items: snapshot });
   }
 
-  async function handleLinkNotes(noteIds: string[]) {
+  async function handleLinkNotes(noteIds: string[], hubId?: string) {
     if (!canEdit) return;
     const ids = [...new Set(noteIds)].filter(Boolean);
     if (ids.length < 2) return;
@@ -2109,10 +2183,10 @@ export default function App({ session }: { session: Session | null }) {
       setNotice('You can only link notes you created');
       return;
     }
-    const { links, created } = await store.linkNotes(
-      ids,
-      owned ? { mutableNoteIds: owned } : undefined,
-    );
+    const { links, created } = await store.linkNotes(ids, {
+      ...(owned ? { mutableNoteIds: owned } : {}),
+      ...(hubId ? { hubId } : {}),
+    });
     setNoteLinks(links);
     if (created.length === 0) {
       setNotice('Already linked');
@@ -2133,6 +2207,11 @@ export default function App({ session }: { session: Session | null }) {
     if (before) {
       await replaceUndoAction({ kind: 'note-unlink', pairs: [before] });
     }
+  }
+
+  async function handleAddUsedWith(otherNoteId: string) {
+    if (!canMutateOpenNote || !activeNoteId) return;
+    await handleLinkNotes([activeNoteId, otherNoteId]);
   }
 
   async function handleUpdateNotes(
@@ -2584,6 +2663,8 @@ export default function App({ session }: { session: Session | null }) {
             setView('notes');
             setRelatedPartKey(null);
             setRelatedPartLabel(null);
+            setUsedWithHubId(null);
+            setUsedWithHubLabel(null);
             setFilterDisposition((current) =>
               current === disposition ? null : disposition,
             );
@@ -2593,6 +2674,8 @@ export default function App({ session }: { session: Session | null }) {
             setView('notes');
             setRelatedPartKey(null);
             setRelatedPartLabel(null);
+            setUsedWithHubId(null);
+            setUsedWithHubLabel(null);
             setFilterCategoryId((current) =>
               current === categoryId ? null : categoryId,
             );
@@ -2745,6 +2828,15 @@ export default function App({ session }: { session: Session | null }) {
           }}
           relatedCountByNoteId={relatedCountByNoteId}
           onShowRelated={showRelatedForNote}
+          usedWithCountByNoteId={usedWithCounts}
+          onShowUsedWith={showUsedWithForNote}
+          usedWithHubId={usedWithHubId}
+          usedWithHubLabel={usedWithHubLabel}
+          onClearUsedWith={() => {
+            setUsedWithHubId(null);
+            setUsedWithHubLabel(null);
+          }}
+          searchHitReasonByNoteId={searchHitReasonByNoteId}
           onPartNumberCopied={(noteId) => {
             setLastCopiedNoteId(noteId);
             setNotice('Part number copied');
@@ -2909,7 +3001,9 @@ export default function App({ session }: { session: Session | null }) {
           relatedNotes={activeRelatedNotes}
           onOpenRelated={(noteId) => openNote(noteId)}
           onRemoveRelated={!editorReadOnly ? handleRemoveRelated : undefined}
+          onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
           onShowAllRelated={showRelatedForPartNumber}
+          onShowAllUsedWith={showUsedWithForNote}
           editLockHolder={editLockHolderLabel}
           editLockChecking={editLock.checking && canEditActiveNote}
           editLockUncertain={editLock.claimFailed && canEditActiveNote}
