@@ -421,6 +421,13 @@ export default function App({ session }: { session: Session | null }) {
   const [ready, setReady] = useState(false);
   const [viewPrefs, setViewPrefs] = useState(loadViewPrefs);
   const [createDefaults, setCreateDefaults] = useState(loadCreateDefaults);
+  /** Latest browse scope + pins. Paste/camera handlers can outlive the render that created them. */
+  const createMetaRef = useRef(
+    createMetaFromDefaults(createDefaults, {
+      categoryId: initialSession.categoryId,
+      stockId: initialSession.stockId,
+    }),
+  );
   const [openedAtById, setOpenedAtById] = useState(loadRecentOpens);
   const [notice, setNotice] = useState<string | null>(null);
   /** Latest wall/collection card whose part number was copied this session. */
@@ -435,6 +442,11 @@ export default function App({ session }: { session: Session | null }) {
     setCreateDefaults(next);
     saveCreateDefaults(next);
   }
+
+  createMetaRef.current = createMetaFromDefaults(createDefaults, {
+    categoryId: filterCategoryId,
+    stockId: filterStockId,
+  });
 
   function openNote(noteId: string) {
     setOpenedAtById((prev) => touchRecentOpen(noteId, prev));
@@ -1522,10 +1534,7 @@ export default function App({ session }: { session: Session | null }) {
   async function handleCreateNote() {
     if (!canEdit) return;
     const note = await store.createNote({
-      ...createMetaFromDefaults(createDefaults, {
-        categoryId: filterCategoryId,
-        stockId: filterStockId,
-      }),
+      ...createMetaRef.current,
       labelIds: [],
     });
     markLocalNoteTouch(note.id);
@@ -1541,10 +1550,7 @@ export default function App({ session }: { session: Session | null }) {
     if (!canEdit) return;
     if (drafts.length === 0) return;
     const createdIds: string[] = [];
-    const meta = createMetaFromDefaults(createDefaults, {
-      categoryId: filterCategoryId,
-      stockId: filterStockId,
-    });
+    const meta = createMetaRef.current;
     try {
       for (const draft of drafts) {
         const note = await store.createNote({
@@ -1950,10 +1956,7 @@ export default function App({ session }: { session: Session | null }) {
     try {
       // Create + open first; uploads continue in the background with a toast.
       const note = await store.createNote({
-        ...createMetaFromDefaults(createDefaults, {
-          categoryId: filterCategoryId,
-          stockId: filterStockId,
-        }),
+        ...createMetaRef.current,
         labelIds: [],
       });
       setNotes((prev) =>
@@ -2505,6 +2508,11 @@ export default function App({ session }: { session: Session | null }) {
     await refresh();
   }
 
+  const handleAddImagesRef = useRef(handleAddImages);
+  handleAddImagesRef.current = handleAddImages;
+  const createNoteFromImagesRef = useRef(createNoteFromImages);
+  createNoteFromImagesRef.current = createNoteFromImages;
+
   useEffect(() => {
     async function onPaste(e: ClipboardEvent) {
       if (!canEdit || pasteOpen || view !== 'notes') return;
@@ -2519,11 +2527,11 @@ export default function App({ session }: { session: Session | null }) {
 
       e.preventDefault();
       if (activeNoteId) {
-        await handleAddImages(images);
+        await handleAddImagesRef.current(images);
         return;
       }
 
-      await createNoteFromImages(images);
+      await createNoteFromImagesRef.current(images);
     }
 
     window.addEventListener('paste', onPaste);
