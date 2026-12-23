@@ -43,9 +43,9 @@ export function canMutateNote(
   userId: string | null | undefined,
   createdBy: string | null | undefined,
 ): boolean {
-  if (!role || !userId || !createdBy) return false;
+  if (!role || !userId) return false;
   if (role === 'admin') return true;
-  if (role === 'editor') return createdBy === userId;
+  if (role === 'editor') return Boolean(createdBy) && createdBy === userId;
   return false;
 }
 
