@@ -129,6 +129,8 @@ interface NoteGridProps {
   /** Wall clustering; forced flat while search is active. */
   groupBy?: WallGroupBy;
   onOpenNote: (noteId: string) => void;
+  /** Open the larger photo view for a wall card image. */
+  onOpenPhoto?: (noteId: string) => void;
   /** When false, hide create/select/assign flows (viewers). */
   canEdit?: boolean;
   /**
@@ -246,6 +248,7 @@ export function NoteGrid({
   showStock,
   groupBy = 'none',
   onOpenNote,
+  onOpenPhoto,
   canEdit = true,
   canMutateNote,
   onCreateNote,
@@ -1032,6 +1035,7 @@ export function NoteGrid({
                       showTypeChip={showTypeChip}
                       showStock={showStockOnCards}
                       onOpen={onOpenNote}
+                      onOpenPhoto={onOpenPhoto}
                       onToggleSelect={canEdit ? toggleSelect : () => {}}
                       onEnterSelect={canEdit ? enterSelect : () => {}}
                       onRangeSelect={canEdit ? rangeSelect : () => {}}
@@ -1169,6 +1173,7 @@ export function NoteGrid({
               showTypeChip={showTypeChip}
               showStock={showStockOnCards}
               onOpen={onOpenNote}
+              onOpenPhoto={onOpenPhoto}
               onToggleSelect={canEdit ? toggleSelect : () => {}}
               onEnterSelect={canEdit ? enterSelect : () => {}}
               onRangeSelect={canEdit ? rangeSelect : () => {}}

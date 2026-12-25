@@ -28,6 +28,10 @@ import { PresenceStrip } from '../features/shell/PresenceStrip';
 import { Sidebar } from '../features/shell/Sidebar';
 import { CollectionView } from '../features/notes/CollectionView';
 import { NoteEditor } from '../features/notes/NoteEditor';
+import {
+  WallPhotoViewer,
+  type WallPhotoSavePatch,
+} from '../features/images/WallPhotoViewer';
 import { NoteGrid } from '../features/notes/NoteGrid';
 import { PasteNotesDialog } from '../features/notes/PasteNotesDialog';
 import { ImportBurst } from '../features/notes/ImportBurst';
@@ -304,6 +308,8 @@ export default function App({ session }: { session: Session | null }) {
   /** Serialize per-note saves so title+description blurs don't false-conflict. */
   const noteSaveChainRef = useRef(new Map<string, Promise<unknown>>());
   const knownUpdatedAtIsoRef = useRef(new Map<string, string>());
+  /** Local mode has no updatedAtIso — keep the latest ms version for queued saves. */
+  const knownUpdatedAtRef = useRef(new Map<string, number>());
   const canEdit = canEditLibrary(membership?.role);
   const isAdmin = isLibraryAdmin(membership?.role);
   const userId = membership?.userId;
@@ -399,6 +405,9 @@ export default function App({ session }: { session: Session | null }) {
   const [usedWithHubLabel, setUsedWithHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
+  const [photoViewerNoteId, setPhotoViewerNoteId] = useState<string | null>(
+    null,
+  );
   /** Note ids waiting to pulse on the wall after a capture create. */
   const pendingWallPulseIds = useRef<Set<string>>(new Set());
   const [wallPulseNoteIds, setWallPulseNoteIds] = useState<string[]>([]);
@@ -446,6 +455,7 @@ export default function App({ session }: { session: Session | null }) {
   });
 
   function openNote(noteId: string) {
+    setPhotoViewerNoteId(null);
     setOpenedAtById((prev) => touchRecentOpen(noteId, prev));
     setActiveNoteId(noteId);
     // Wall hydrate may only have thumb URLs — upgrade for editor / lightbox.
@@ -472,6 +482,30 @@ export default function App({ session }: { session: Session | null }) {
     })();
   }
 
+  function openPhotoViewer(noteId: string) {
+    setPhotoViewerNoteId(noteId);
+    void (async () => {
+      const fromWall = notesRef.current.find((n) => n.id === noteId);
+      const fromBin = binnedNotesRef.current.find((n) => n.id === noteId);
+      const current = fromWall ?? fromBin;
+      if (!current) return;
+      const upgraded = await store.ensureFullImageUrls(current);
+      if (!upgraded) return;
+      if (fromWall) {
+        setNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId ? { ...n, images: upgraded.images } : n,
+          ),
+        );
+      } else {
+        setBinnedNotes((prev) =>
+          prev.map((n) =>
+            n.id === noteId ? { ...n, images: upgraded.images } : n,
+          ),
+        );
+      }
+    })();
+  }
 
   const refresh = useCallback(async () => {
     // Notes first so the wall + image signing can start without waiting on meta.
@@ -1073,6 +1107,17 @@ export default function App({ session }: { session: Session | null }) {
     notes.find((n) => n.id === activeNoteId) ??
     binnedNotes.find((n) => n.id === activeNoteId) ??
     null;
+  const photoViewerNote =
+    photoViewerNoteId == null
+      ? null
+      : (notes.find((n) => n.id === photoViewerNoteId) ??
+        binnedNotes.find((n) => n.id === photoViewerNoteId) ??
+        null);
+  const photoViewerCanEdit = Boolean(
+    photoViewerNote &&
+      photoViewerNote.deletedAt == null &&
+      noteMutable(photoViewerNote.createdBy),
+  );
   const activeAuthorLabel =
     SHOW_NOTE_AUTHOR && activeNote
       ? authorLabelForUser(
@@ -1679,6 +1724,11 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   function rememberNoteVersion(note: NoteWithUrls) {
+    const knownMs = knownUpdatedAtRef.current.get(note.id);
+    // A later save can still be holding an older render. Do not rewind the
+    // version that a finished save or image upload already recorded.
+    if (knownMs != null && note.updatedAt < knownMs) return;
+    knownUpdatedAtRef.current.set(note.id, note.updatedAt);
     if (note.updatedAtIso) {
       knownUpdatedAtIsoRef.current.set(note.id, note.updatedAtIso);
     }
@@ -1781,7 +1831,9 @@ export default function App({ session }: { session: Session | null }) {
       try {
         const updated = await store.updateNote(noteId, patch, {
           expectedUpdatedAtIso: expectedIso,
-          expectedUpdatedAt: expectedIso ? undefined : current.updatedAt,
+          expectedUpdatedAt: expectedIso
+            ? undefined
+            : (knownUpdatedAtRef.current.get(noteId) ?? current.updatedAt),
         });
         if (!updated) {
           setNotes((prev) =>
@@ -1830,6 +1882,103 @@ export default function App({ session }: { session: Session | null }) {
             ? 'Could not update type'
             : 'Could not save changes',
         );
+      }
+    });
+  }
+
+  async function handleSavePhotoViewer(
+    noteId: string,
+    patch: WallPhotoSavePatch,
+  ) {
+    const current =
+      notes.find((n) => n.id === noteId) ??
+      binnedNotes.find((n) => n.id === noteId);
+    if (!current || current.deletedAt != null) return;
+    if (!noteMutable(current.createdBy)) return;
+    rememberNoteVersion(current);
+
+    const bumpActivity = patchBumpsWallActivity(patch);
+    const now = Date.now();
+    const applyLocal = (list: NoteWithUrls[]) =>
+      list.map((n) => {
+        if (n.id !== noteId) return n;
+        const guidelineLines =
+          patch.guidelineLines !== undefined
+            ? patch.guidelineLines
+            : patch.disposition !== undefined
+              ? undefined
+              : n.guidelineLines;
+        return {
+          ...n,
+          ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.description !== undefined
+            ? { description: patch.description }
+            : {}),
+          ...(patch.specialCase !== undefined
+            ? { specialCase: patch.specialCase }
+            : {}),
+          ...('categoryId' in patch
+            ? { categoryId: patch.categoryId ?? null }
+            : {}),
+          ...('stockId' in patch ? { stockId: patch.stockId ?? null } : {}),
+          ...(patch.labelIds !== undefined
+            ? { labelIds: [...patch.labelIds] }
+            : {}),
+          ...(patch.disposition !== undefined
+            ? { disposition: patch.disposition }
+            : {}),
+          ...(guidelineLines !== undefined ? { guidelineLines } : {}),
+          ...(bumpActivity ? { activityAt: now } : {}),
+        };
+      });
+
+    setNotes((prev) => [...applyLocal(prev)].sort(compareWallNotes));
+    setBinnedNotes((prev) => applyLocal(prev));
+
+    await enqueueNoteSave(noteId, async () => {
+      const expectedIso =
+        knownUpdatedAtIsoRef.current.get(noteId) ?? current.updatedAtIso;
+      try {
+        const updated = await store.updateNote(noteId, patch, {
+          expectedUpdatedAtIso: expectedIso,
+          expectedUpdatedAt: expectedIso
+            ? undefined
+            : (knownUpdatedAtRef.current.get(noteId) ?? current.updatedAt),
+        });
+        if (!updated) {
+          setNotes((prev) =>
+            prev.map((n) => (n.id === current.id ? current : n)),
+          );
+          setNotice('Could not save changes');
+          return;
+        }
+        applyNoteToState(updated);
+        if (patch.labelIds) {
+          setLabels(await store.listLabels());
+        }
+      } catch (err) {
+        if (isNoteUpdateConflictError(err)) {
+          const serverNote = err.serverNote;
+          if (serverNote) {
+            rememberNoteVersion(serverNote);
+            setSaveConflict({
+              noteId,
+              serverNote,
+              pendingPatch: patch,
+              localBefore: current,
+            });
+          } else {
+            setNotes((prev) =>
+              prev.map((n) => (n.id === current.id ? current : n)),
+            );
+            setNotice('Could not save — note was updated elsewhere');
+          }
+          return;
+        }
+        setNotes((prev) =>
+          prev.map((n) => (n.id === current.id ? current : n)),
+        );
+        setNotice('Could not save changes');
       }
     });
   }
@@ -2744,6 +2893,7 @@ export default function App({ session }: { session: Session | null }) {
           showTypeChip={viewPrefs.typeChip}
           showStock={viewPrefs.stock}
           onOpenNote={openNote}
+          onOpenPhoto={openPhotoViewer}
           onPartNumberCopied={(noteId) => {
             setLastCopiedNoteId(noteId);
             setNotice('Part number copied');
@@ -2803,6 +2953,7 @@ export default function App({ session }: { session: Session | null }) {
           showStock={viewPrefs.stock}
           groupBy={viewPrefs.groupBy}
           onOpenNote={openNote}
+          onOpenPhoto={openPhotoViewer}
           onCreateNote={canEdit ? () => void handleCreateNote() : undefined}
           onPasteNotes={canEdit ? () => setPasteOpen(true) : undefined}
           onBrowseNotes={() => {
@@ -2971,6 +3122,24 @@ export default function App({ session }: { session: Session | null }) {
           onReload={() => void handleConflictReload()}
           onKeepMine={() => void handleConflictKeepMine()}
           onDismiss={handleConflictDismiss}
+        />
+      )}
+
+      {photoViewerNote && !activeNote && (
+        <WallPhotoViewer
+          note={photoViewerNote}
+          labels={labels}
+          noteTypes={noteTypes}
+          stockLocations={stockLocations}
+          canEdit={photoViewerCanEdit}
+          onClose={() => setPhotoViewerNoteId(null)}
+          onOpenNote={() => openNote(photoViewerNote.id)}
+          onSave={(patch) => handleSavePhotoViewer(photoViewerNote.id, patch)}
+          onCreateLabel={handleCreateLabel}
+          onPartNumberCopied={() => {
+            setLastCopiedNoteId(photoViewerNote.id);
+            setNotice('Part number copied');
+          }}
         />
       )}
 
