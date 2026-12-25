@@ -60,6 +60,8 @@ function WallThumb({
   priority,
   badge,
   onVisibleWithoutUrl,
+  openLabel,
+  onOpenPhoto,
 }: {
   imageId: string;
   thumbUrl: string;
@@ -67,6 +69,8 @@ function WallThumb({
   priority: boolean;
   badge?: ReactNode;
   onVisibleWithoutUrl?: (imageId: string) => void;
+  openLabel?: string;
+  onOpenPhoto?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
@@ -136,41 +140,57 @@ function WallThumb({
     return () => io.disconnect();
   }, [src, imageId, onVisibleWithoutUrl]);
 
+  const image = shownSrc ? (
+    <img
+      src={shownSrc}
+      alt=""
+      className={`${styles.image} ${loaded ? styles.imageLoaded : ''}`}
+      draggable={false}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
+      decoding="async"
+      onLoad={(event) => {
+        if (event.currentTarget.naturalWidth > 0) setLoaded(true);
+      }}
+      onError={(event) => {
+        const el = event.currentTarget;
+        if (fullUrl && el.src !== fullUrl) {
+          setShownSrc(fullUrl);
+          setLoaded(false);
+          return;
+        }
+        const failedSrc = el.currentSrc || el.src;
+        if (
+          !failedSrc ||
+          failedSrc.startsWith('blob:') ||
+          failedSrc.startsWith('data:') ||
+          resignAttemptedRef.current.has(failedSrc)
+        ) {
+          return;
+        }
+        resignAttemptedRef.current.add(failedSrc);
+        requestImageResign(imageId);
+      }}
+    />
+  ) : null;
+
   return (
     <div ref={wrapRef} className={styles.imageWrap}>
-      {shownSrc ? (
-        <img
-          src={shownSrc}
-          alt=""
-          className={`${styles.image} ${loaded ? styles.imageLoaded : ''}`}
-          draggable={false}
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
-          decoding="async"
-          onLoad={(event) => {
-            if (event.currentTarget.naturalWidth > 0) setLoaded(true);
+      {onOpenPhoto ? (
+        <button
+          type="button"
+          className={styles.imageOpen}
+          aria-label={openLabel ?? 'View photo'}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenPhoto();
           }}
-          onError={(event) => {
-            const el = event.currentTarget;
-            if (fullUrl && el.src !== fullUrl) {
-              setShownSrc(fullUrl);
-              setLoaded(false);
-              return;
-            }
-            const failedSrc = el.currentSrc || el.src;
-            if (
-              !failedSrc ||
-              failedSrc.startsWith('blob:') ||
-              failedSrc.startsWith('data:') ||
-              resignAttemptedRef.current.has(failedSrc)
-            ) {
-              return;
-            }
-            resignAttemptedRef.current.add(failedSrc);
-            requestImageResign(imageId);
-          }}
-        />
-      ) : null}
+        >
+          {image}
+        </button>
+      ) : (
+        image
+      )}
       {badge}
     </div>
   );
@@ -196,6 +216,8 @@ interface NoteCardProps {
   showTypeChip: boolean;
   showStock: boolean;
   onOpen: (noteId: string) => void;
+  /** Open the larger wall photo view. Omitted while the card should only open the note. */
+  onOpenPhoto?: (noteId: string) => void;
   onToggleSelect: (noteId: string) => void;
   onEnterSelect: (noteId: string) => void;
   onRangeSelect: (noteId: string) => void;
@@ -263,6 +285,7 @@ export const NoteCard = memo(function NoteCard({
   showTypeChip,
   showStock,
   onOpen,
+  onOpenPhoto,
   onToggleSelect,
   onEnterSelect,
   onRangeSelect,
@@ -572,6 +595,12 @@ export const NoteCard = memo(function NoteCard({
                 fullUrl={img.url}
                 priority={priorityImage}
                 onVisibleWithoutUrl={onRequestWallImageUrl}
+                openLabel={`View photo for ${title}`}
+                onOpenPhoto={
+                  onOpenPhoto && !selecting
+                    ? () => onOpenPhoto(note.id)
+                    : undefined
+                }
                 badge={
                   <>
                     {index === 0 &&
