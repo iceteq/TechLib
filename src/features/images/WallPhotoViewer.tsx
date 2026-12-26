@@ -615,36 +615,43 @@ export function WallPhotoViewer({
               <p className={`${styles.kicker} ${styles.partKicker}`}>
                 {previewing ? `Related to ${originTitle}` : 'Part number'}
               </p>
-              <div className={styles.partRow}>
-                {editing ? (
-                  <input
-                    ref={titleRef}
-                    className={styles.partInput}
-                    value={title}
-                    onChange={(event) => setTitle(event.target.value)}
-                    onBlur={() => void persistText()}
-                    aria-label="Part number"
-                    readOnly={!canEditFields}
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    className={styles.partButton}
-                    onClick={() => void copyIdentifier('part', partNumber)}
-                    disabled={!partNumber}
-                  >
-                    {partNumber || 'No part number'}
-                  </button>
-                )}
-                {copied === 'part' && (
-                  <span className={styles.copied}>Copied</span>
-                )}
-                {SHOW_NOTE_AUTHOR && authorLabel ? (
-                  <span className={styles.author}>
-                    {authorLabel === 'you'
-                      ? 'Created by you'
-                      : `Created by ${authorLabel}`}
-                  </span>
+              <div className={styles.partLine}>
+                <div className={styles.partRow}>
+                  {editing ? (
+                    <input
+                      ref={titleRef}
+                      className={styles.partInput}
+                      value={title}
+                      onChange={(event) => setTitle(event.target.value)}
+                      onBlur={() => void persistText()}
+                      aria-label="Part number"
+                      readOnly={!canEditFields}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.partButton}
+                      onClick={() => void copyIdentifier('part', partNumber)}
+                      disabled={!partNumber}
+                    >
+                      {partNumber || 'No part number'}
+                    </button>
+                  )}
+                  {copied === 'part' && (
+                    <span className={styles.copied}>Copied</span>
+                  )}
+                  {SHOW_NOTE_AUTHOR && authorLabel ? (
+                    <span className={styles.author}>
+                      {authorLabel === 'you'
+                        ? 'Created by you'
+                        : `Created by ${authorLabel}`}
+                    </span>
+                  ) : null}
+                </div>
+                {showBarcodes && partNumber ? (
+                  <div className={styles.barcode}>
+                    <Barcode title={partNumber} compact />
+                  </div>
                 ) : null}
               </div>
               {(editing || onPartValue) && (
@@ -674,23 +681,39 @@ export function WallPhotoViewer({
                   )}
                 </div>
               )}
-              {showBarcodes && partNumber ? (
-                <div className={styles.barcode}>
-                  <Barcode title={partNumber} compact />
-                </div>
-              ) : null}
             </div>
             <div className={styles.topActions}>
-              <button
-                type="button"
-                className={`${styles.openThis} ${previewing ? '' : styles.openThisIdle}`}
-                onClick={() => void openThisNote()}
-                disabled={!previewing}
-                tabIndex={previewing ? undefined : -1}
-                aria-hidden={!previewing}
-              >
-                Open this note
-              </button>
+              {previewing ? (
+                <button
+                  type="button"
+                  className={styles.openThis}
+                  onClick={() => void openThisNote()}
+                >
+                  Open this note
+                </button>
+              ) : canEdit ? (
+                <button
+                  type="button"
+                  className={styles.openThis}
+                  disabled={!editing && !canMutateNow}
+                  onClick={() => {
+                    if (editing) void finishEditing();
+                    else setEditing(true);
+                  }}
+                >
+                  {editing ? 'Done' : 'Edit'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className={`${styles.openThis} ${styles.openThisIdle}`}
+                  disabled
+                  tabIndex={-1}
+                  aria-hidden
+                >
+                  Open this note
+                </button>
+              )}
               {images.length > 0 && (
                 <span className={styles.counter}>
                   {safeIndex + 1} / {images.length}
@@ -1057,27 +1080,6 @@ export function WallPhotoViewer({
                 )}
               </div>
 
-              <div className={styles.sideActions}>
-                {canEdit && !editing && (
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    disabled={!canMutateNow}
-                    onClick={() => setEditing(true)}
-                  >
-                    Edit
-                  </button>
-                )}
-                {editing && (
-                  <button
-                    type="button"
-                    className={styles.primary}
-                    onClick={() => void finishEditing()}
-                  >
-                    Done
-                  </button>
-                )}
-              </div>
             </aside>
           </div>
 
