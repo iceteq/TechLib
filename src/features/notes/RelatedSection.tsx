@@ -80,54 +80,61 @@ export function RelatedSection({
     ...similarNotes.map((note) => ({ note, kind: 'similar' as const })),
     ...usedWithNotes.map((note) => ({ note, kind: 'usedWith' as const })),
   ];
+  const showHeader =
+    Boolean(onShowAllRelated && samePartNotes.length > 0) ||
+    Boolean(onShowAllSimilar && similarNotes.length > 0) ||
+    Boolean(onShowAllUsedWith && usedWithNotes.length > 0) ||
+    canAddSimilar ||
+    canAddUsedWith;
 
   return (
     <div
       ref={sectionRef}
       className={`${styles.section}${highlighted ? ` ${styles.highlighted}` : ''}`}
     >
-      <div className={styles.header}>
-        <p className={styles.label}>Related</p>
-        {onShowAllRelated && samePartNotes.length > 0 && (
-          <button type="button" className={styles.showAll} onClick={onShowAllRelated}>
-            Show all on wall
-          </button>
-        )}
-        {onShowAllSimilar && similarNotes.length > 0 && (
-          <button type="button" className={styles.showAll} onClick={onShowAllSimilar}>
-            Show similar on wall
-          </button>
-        )}
-        {onShowAllUsedWith && usedWithNotes.length > 0 && (
-          <button type="button" className={styles.showAll} onClick={onShowAllUsedWith}>
-            Show used with on wall
-          </button>
-        )}
-        {(canAddSimilar || canAddUsedWith) && (
-          <div className={styles.addActions}>
-            {canAddSimilar && (
-              <button
-                type="button"
-                className={styles.addUsedWith}
-                onClick={() => onAddSimilar?.()}
-              >
-                <Plus size={14} />
-                Add similar
-              </button>
-            )}
-            {canAddUsedWith && (
-              <button
-                type="button"
-                className={styles.addUsedWith}
-                onClick={() => onAddUsedWith?.()}
-              >
-                <Plus size={14} />
-                Add used with
-              </button>
-            )}
-          </div>
-        )}
-      </div>
+      {showHeader && (
+        <div className={styles.header}>
+          {onShowAllRelated && samePartNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllRelated}>
+              Show all on wall
+            </button>
+          )}
+          {onShowAllSimilar && similarNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllSimilar}>
+              Show similar on wall
+            </button>
+          )}
+          {onShowAllUsedWith && usedWithNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllUsedWith}>
+              Show used with on wall
+            </button>
+          )}
+          {(canAddSimilar || canAddUsedWith) && (
+            <div className={styles.addActions}>
+              {canAddSimilar && (
+                <button
+                  type="button"
+                  className={styles.addUsedWith}
+                  onClick={() => onAddSimilar?.()}
+                >
+                  <Plus size={14} />
+                  Add similar
+                </button>
+              )}
+              {canAddUsedWith && (
+                <button
+                  type="button"
+                  className={styles.addUsedWith}
+                  onClick={() => onAddUsedWith?.()}
+                >
+                  <Plus size={14} />
+                  Add used with
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       {rowNotes.length > 0 && (
         <ul className={styles.list}>
           {rowNotes.map(({ note, kind }) => {
