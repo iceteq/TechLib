@@ -346,8 +346,7 @@
 
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
-  gap: 0.85rem;
+  grid-template-columns: minmax(0, 1fr);
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -360,13 +359,17 @@
   min-height: 0;
   min-width: 0;
   height: 100%;
+  overflow: hidden;
   touch-action: pan-y;
 }
 
 .photo {
   width: 100%;
   height: 100%;
+  max-width: 100%;
   max-height: 100%;
+  min-width: 0;
+  min-height: 0;
   object-fit: contain;
   border-radius: 12px;
 }
@@ -394,35 +397,28 @@
 }
 
 .facts {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
+  gap: 0.45rem 1rem;
   min-width: 0;
-  min-height: 0;
-  max-height: 100%;
-  padding: 0.75rem;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: auto;
-}
-
-.facts > * {
-  flex-shrink: 0;
+  padding: 0.1rem 0.15rem 0.15rem;
 }
 
 .fact {
   display: grid;
-  gap: 0.2rem;
+  align-content: start;
+  gap: 0.12rem;
+  min-width: 0;
 }
 
 .fact > span {
-  color: rgba(248, 250, 252, 0.66);
-  font-size: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.72rem;
 }
 
 .fact strong,
 .factButton {
-  color: #ffffff;
+  color: var(--text);
   font-size: 0.9rem;
   font-weight: 600;
   text-align: left;
@@ -434,53 +430,48 @@
   background: transparent;
 }
 
+.factButton:hover {
+  color: var(--accent);
+}
+
 .labelRow {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
 }
 
-.labelRow span {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
-}
-
 .photoSource {
   display: inline-flex;
   width: fit-content;
-  padding: 0.15rem 0.2rem;
-  border-radius: 999px;
-  background: #ffffff;
-  color: #1f2328;
 }
 
 .specialInput {
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.4rem 0.5rem;
-  background: rgba(255, 255, 255, 0.08);
-  color: #ffffff;
+  background: #ffffff;
+  color: var(--text);
   font: inherit;
 }
 
 .descriptionBlock {
-  flex-shrink: 0;
+  grid-column: 1 / -1;
 }
 
 .description {
-  margin: 0.2rem 0 0;
-  color: rgba(248, 250, 252, 0.94);
-  font-size: 0.95rem;
-  line-height: 1.45;
+  margin: 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.4;
   white-space: pre-wrap;
 }
 
 .descriptionEdit {
-  margin-top: 0.25rem;
-  padding: 0.45rem 0.55rem;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--border);
   border-radius: 10px;
   background: #ffffff;
   color: var(--text);
@@ -523,9 +514,14 @@
 }
 
 .below {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
   flex: 0 0 auto;
-  overflow: visible;
-  padding: 0.4rem 0.55rem 0.45rem;
+  min-height: 0;
+  max-height: min(46vh, 26rem);
+  overflow: auto;
+  padding: 0.55rem 0.65rem 0.5rem;
   border-radius: 12px;
   background: #f7f8fa;
   color: var(--text);
@@ -606,7 +602,7 @@
     grid-template-columns: 1fr;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden;
   }
 
   .photoWrap {
@@ -615,12 +611,8 @@
   }
 
   .photo {
-    height: min(28dvh, 240px);
-    max-height: min(28dvh, 240px);
-  }
-
-  .facts {
-    max-height: none;
+    height: min(24dvh, 210px);
+    max-height: min(24dvh, 210px);
   }
 
   .top {
@@ -662,11 +654,11 @@
   }
 
   .below {
-    flex: 0 0 auto;
-    max-height: none;
+    flex: 0 1 auto;
+    max-height: min(52dvh, 28rem);
   }
 
   .facts {
-    display: flex;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

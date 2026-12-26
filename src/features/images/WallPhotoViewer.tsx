@@ -265,7 +265,6 @@ export function WallPhotoViewer({
     return ids;
   }, [note.id, relationNote.id, samePartNotes, similarNotes, usedWithNotes]);
   const canEditRelated = canEditFields && !previewing;
-  const originTitle = (originNote?.title ?? '').trim() || 'the opened note';
 
   const savedTextRef = useRef({
     title: note.title,
@@ -613,7 +612,7 @@ export function WallPhotoViewer({
           <header className={styles.top}>
             <div className={styles.identity}>
               <p className={`${styles.kicker} ${styles.partKicker}`}>
-                {previewing ? `Related to ${originTitle}` : 'Part number'}
+                Part number
               </p>
               <div className={styles.partLine}>
                 <div className={styles.partRow}>
@@ -714,13 +713,21 @@ export function WallPhotoViewer({
                   Open this note
                 </button>
               )}
-              {images.length > 0 && (
-                <span className={styles.counter}>
+              {images.length > 1 && (
+                <span
+                  className={styles.counter}
+                  aria-label={`Photo ${safeIndex + 1} of ${images.length}`}
+                >
                   {safeIndex + 1} / {images.length}
                 </span>
               )}
               {browseLabel && (
-                <span className={styles.counter}>{browseLabel}</span>
+                <span
+                  className={styles.counter}
+                  aria-label={`Related note ${browseIndex + 1} of ${browseIds.length}`}
+                >
+                  {browseLabel}
+                </span>
               )}
               <button
                 type="button"
@@ -934,7 +941,88 @@ export function WallPhotoViewer({
                 </p>
               )}
             </div>
+          </div>
 
+          {editing && canMutateNow && (
+            <div
+              className={styles.photoTools}
+              role="group"
+              aria-label="Photo editing"
+            >
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => fileRef.current?.click()}
+              >
+                <ImagePlus size={16} />
+                Add photo
+              </button>
+              <button
+                type="button"
+                className={styles.secondary}
+                onClick={() => cameraRef.current?.click()}
+              >
+                <Camera size={16} />
+                Take photo
+              </button>
+              {active && (
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => void onRemoveImage(active.id)}
+                >
+                  <Trash2 size={16} />
+                  Remove photo
+                </button>
+              )}
+              {images.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={safeIndex === 0}
+                    onClick={() => moveImage(-1)}
+                  >
+                    Move earlier
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    disabled={safeIndex === images.length - 1}
+                    onClick={() => moveImage(1)}
+                  >
+                    Move later
+                  </button>
+                </>
+              )}
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={(event) => {
+                  const files = event.target.files;
+                  if (files && files.length > 0) void onAddImages(files);
+                  event.target.value = '';
+                }}
+              />
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={(event) => {
+                  const files = event.target.files;
+                  if (files && files.length > 0) void onAddImages(files);
+                  event.target.value = '';
+                }}
+              />
+            </div>
+          )}
+
+          <div className={styles.below}>
             <aside className={styles.facts} aria-label="Note details">
               <div className={styles.fact}>
                 <span>Stock</span>
@@ -1044,8 +1132,8 @@ export function WallPhotoViewer({
                 )}
               </div>
 
-              <div className={styles.descriptionBlock}>
-                <p className={styles.kicker}>Description</p>
+              <div className={`${styles.fact} ${styles.descriptionBlock}`}>
+                <span>Description</span>
                 {editing ? (
                   <div className={styles.descriptionEdit}>
                     <DescriptionField
@@ -1079,138 +1167,58 @@ export function WallPhotoViewer({
                   </p>
                 )}
               </div>
-
             </aside>
-          </div>
-
-          {editing && canMutateNow && (
-            <div
-              className={styles.photoTools}
-              role="group"
-              aria-label="Photo editing"
-            >
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => fileRef.current?.click()}
-              >
-                <ImagePlus size={16} />
-                Add photo
-              </button>
-              <button
-                type="button"
-                className={styles.secondary}
-                onClick={() => cameraRef.current?.click()}
-              >
-                <Camera size={16} />
-                Take photo
-              </button>
-              {active && (
-                <button
-                  type="button"
-                  className={styles.secondary}
-                  onClick={() => void onRemoveImage(active.id)}
-                >
-                  <Trash2 size={16} />
-                  Remove photo
-                </button>
-              )}
-              {images.length > 1 && (
-                <>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    disabled={safeIndex === 0}
-                    onClick={() => moveImage(-1)}
-                  >
-                    Move earlier
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    disabled={safeIndex === images.length - 1}
-                    onClick={() => moveImage(1)}
-                  >
-                    Move later
-                  </button>
-                </>
-              )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                onChange={(event) => {
-                  const files = event.target.files;
-                  if (files && files.length > 0) void onAddImages(files);
-                  event.target.value = '';
-                }}
-              />
-              <input
-                ref={cameraRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                hidden
-                onChange={(event) => {
-                  const files = event.target.files;
-                  if (files && files.length > 0) void onAddImages(files);
-                  event.target.value = '';
-                }}
-              />
-            </div>
-          )}
-
-          {(samePartNotes.length > 0 ||
-            similarNotes.length > 0 ||
-            usedWithNotes.length > 0 ||
-            previewing ||
-            (canEditRelated && (onAddUsedWith || onAddSimilar)) ||
-            SHOW_ASK) && (
-          <div className={styles.below}>
-            <RelatedSection
-              samePartNotes={samePartNotes}
-              similarNotes={similarNotes}
-              usedWithNotes={usedWithNotes}
-              noteTypes={noteTypes}
-              readOnly={!canEditRelated}
-              originNote={
-                samePartNotes.length > 0 ||
-                similarNotes.length > 0 ||
-                usedWithNotes.length > 0 ||
-                previewing
-                  ? (originNote ?? note)
-                  : null
-              }
-              currentNoteId={note.id}
-              onOpen={(noteId) => void openRelated(noteId)}
-              onRemove={canEditRelated ? onRemoveRelated : undefined}
-              onAddSimilar={
-                canEditRelated && onAddSimilar
-                  ? () => setRelatedPicker('similar')
-                  : undefined
-              }
-              onAddUsedWith={
-                canEditRelated && onAddUsedWith
-                  ? () => setRelatedPicker('usedWith')
-                  : undefined
-              }
-            />
-            {SHOW_ASK && (
-              <AskSection
-                items={note.askItems ?? []}
-                typeName={
-                  noteType
-                    ? (noteTypePathLabel(noteTypes, noteType.id) ?? noteType.name)
-                    : null
-                }
-                canManage={canManageAsk}
-                onChange={(askItems) => onSave({ askItems })}
-              />
+            {(samePartNotes.length > 0 ||
+              similarNotes.length > 0 ||
+              usedWithNotes.length > 0 ||
+              previewing ||
+              (canEditRelated && (onAddUsedWith || onAddSimilar)) ||
+              SHOW_ASK) && (
+              <>
+                <RelatedSection
+                  samePartNotes={samePartNotes}
+                  similarNotes={similarNotes}
+                  usedWithNotes={usedWithNotes}
+                  noteTypes={noteTypes}
+                  readOnly={!canEditRelated}
+                  originNote={
+                    samePartNotes.length > 0 ||
+                    similarNotes.length > 0 ||
+                    usedWithNotes.length > 0 ||
+                    previewing
+                      ? (originNote ?? note)
+                      : null
+                  }
+                  currentNoteId={note.id}
+                  onOpen={(noteId) => void openRelated(noteId)}
+                  onRemove={canEditRelated ? onRemoveRelated : undefined}
+                  onAddSimilar={
+                    canEditRelated && onAddSimilar
+                      ? () => setRelatedPicker('similar')
+                      : undefined
+                  }
+                  onAddUsedWith={
+                    canEditRelated && onAddUsedWith
+                      ? () => setRelatedPicker('usedWith')
+                      : undefined
+                  }
+                />
+                {SHOW_ASK && (
+                  <AskSection
+                    items={note.askItems ?? []}
+                    typeName={
+                      noteType
+                        ? (noteTypePathLabel(noteTypes, noteType.id) ??
+                          noteType.name)
+                        : null
+                    }
+                    canManage={canManageAsk}
+                    onChange={(askItems) => onSave({ askItems })}
+                  />
+                )}
+              </>
             )}
           </div>
-          )}
         </div>
         {canBrowse && (
           <button
