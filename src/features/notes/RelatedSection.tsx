@@ -144,9 +144,9 @@ export function RelatedSection({
                     ) : null}
                   </span>
                   <span className={styles.meta}>
-                    <span className={styles.title}>{title}</span>
-                    <span className={styles.type}>
-                      {kindLabel(kind)}
+                    <span className={styles.kind}>{kindLabel(kind)}</span>
+                    <span className={styles.title}>
+                      {title}
                       {typeLabel ? ` · ${typeLabel}` : ''}
                     </span>
                   </span>
