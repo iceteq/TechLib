@@ -83,6 +83,13 @@ function tokenSearchRank(
   if (title.startsWith(token)) return 90;
   if (title.includes(token)) return 80;
 
+  const onPart = (note.onPartNumber ?? '').trim().toLowerCase();
+  if (onPart) {
+    if (onPart === token) return 96;
+    if (onPart.startsWith(token)) return 86;
+    if (onPart.includes(token)) return 76;
+  }
+
   const description = note.description.toLowerCase();
   if (description.includes(token)) return 50;
 
@@ -188,6 +195,13 @@ function noteSearchRankAnd(
   if (title.startsWith(phrase)) return 95;
   if (title.includes(phrase)) return 90;
 
+  const onPart = (note.onPartNumber ?? '').trim().toLowerCase();
+  if (onPart) {
+    if (onPart === phrase) return 96;
+    if (onPart.startsWith(phrase)) return 91;
+    if (onPart.includes(phrase)) return 86;
+  }
+
   let total = 0;
   for (const token of tokens) {
     const rank = tokenSearchRank(
@@ -205,18 +219,24 @@ function noteSearchRankAnd(
   return Math.round(total / tokens.length);
 }
 
-function titleMatchesTerm(note: NoteWithUrls, term: string): boolean {
+function identifierMatchesTerm(value: string, term: string): boolean {
   const tokens = searchTokens(term);
   if (tokens.length === 0) return false;
-  const title = note.title.toLowerCase();
+  const hay = value.toLowerCase();
+  if (!hay) return false;
   const phrase = tokens.join(' ');
-  if (title === phrase || title.startsWith(phrase) || title.includes(phrase)) {
+  if (hay === phrase || hay.startsWith(phrase) || hay.includes(phrase)) {
     return true;
   }
-  return tokens.every((token) => title.includes(token));
+  return tokens.every((token) => hay.includes(token));
 }
 
-/** True when the part number / title itself matches the query. */
+function titleMatchesTerm(note: NoteWithUrls, term: string): boolean {
+  if (identifierMatchesTerm(note.title, term)) return true;
+  return identifierMatchesTerm(note.onPartNumber ?? '', term);
+}
+
+/** True when the part number, or the number on the part, matches the query. */
 export function noteTitleMatchesSearch(
   note: NoteWithUrls,
   query: string,

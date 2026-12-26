@@ -46,6 +46,8 @@ create table if not exists public.notes (
   -- Migration 006 enforces author-scoped RLS; default covers fresh inserts.
   created_by uuid not null default auth.uid() references auth.users (id),
   title text not null default '',
+  -- Number printed on the physical part ("På delen"), not the warehouse part number.
+  on_part_number text not null default '',
   description text not null default '',
   background text not null default 'default',
   disposition text not null default 'none',
@@ -86,6 +88,9 @@ alter table public.notes
 
 alter table public.notes
   add column if not exists photo_source text;
+
+alter table public.notes
+  add column if not exists on_part_number text not null default '';
 
 -- Labels
 create table if not exists public.labels (

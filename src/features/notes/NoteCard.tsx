@@ -333,6 +333,7 @@ export const NoteCard = memo(function NoteCard({
   const noteLabels = labels.filter((l) => note.labelIds.includes(l.id));
   const stock = stockLocations.find((s) => s.id === note.stockId);
   const partNumber = note.title.trim();
+  const onPartNumber = (note.onPartNumber ?? '').trim();
   const title = partNumber || 'No part number';
   const noteType = noteTypeById(noteTypes, note.categoryId);
   const [assignField, setAssignField] = useState<MetaAssignField | null>(null);
@@ -771,6 +772,12 @@ export const NoteCard = memo(function NoteCard({
               </span>
             )}
           </div>
+          {onPartNumber ? (
+            <p className={styles.onPart}>
+              <span>På delen</span>
+              {highlightMatches(onPartNumber, searchQuery)}
+            </p>
+          ) : null}
           {(showTypeChip || !noteType || showStock) && (
             <div
               className={styles.metaPrimary}

@@ -59,6 +59,7 @@ import styles from './WallPhotoViewer.module.css';
 
 export type WallPhotoSavePatch = {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   specialCase?: string;
   background?: NoteBackground;
@@ -99,6 +100,7 @@ interface WallPhotoViewerProps {
   onTakeOverEditLock?: () => void;
   onClose: (draft: {
     title: string;
+    onPartNumber: string;
     description: string;
     specialCase: string;
   }) => void;
@@ -123,6 +125,7 @@ let noteViewTrapGeneration = 0;
 function isBlankDraft(note: NoteWithUrls): boolean {
   return (
     !note.title.trim() &&
+    !(note.onPartNumber ?? '').trim() &&
     !note.description.trim() &&
     note.images.length === 0
   );
@@ -177,11 +180,12 @@ export function WallPhotoViewer({
     () => canEdit && isBlankDraft(note),
   );
   const [title, setTitle] = useState(note.title);
+  const [onPartNumber, setOnPartNumber] = useState(note.onPartNumber ?? '');
   const [description, setDescription] = useState(note.description);
   const [specialCase, setSpecialCase] = useState(note.specialCase ?? '');
   const [assignField, setAssignField] = useState<MetaAssignField | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'part' | 'onPart' | null>(null);
 
   const canMutateNow = canEdit && !readOnly && !editLockChecking;
   const canEditFields = canMutateNow && editing;
@@ -189,6 +193,7 @@ export function WallPhotoViewer({
   const safeIndex = images.length === 0 ? 0 : Math.min(index, images.length - 1);
   const active = images[safeIndex] ?? null;
   const partNumber = title.trim();
+  const onPartValue = onPartNumber.trim();
   const noteType = noteTypeById(noteTypes, note.categoryId);
   const stock = stockLocations.find((item) => item.id === note.stockId);
   const noteLabels = labels.filter((label) => note.labelIds.includes(label.id));
@@ -225,11 +230,12 @@ export function WallPhotoViewer({
 
   const savedTextRef = useRef({
     title: note.title,
+    onPartNumber: note.onPartNumber ?? '',
     description: note.description,
     specialCase: note.specialCase ?? '',
   });
-  const draftRef = useRef({ title, description, specialCase });
-  draftRef.current = { title, description, specialCase };
+  const draftRef = useRef({ title, onPartNumber, description, specialCase });
+  draftRef.current = { title, onPartNumber, description, specialCase };
   const editingRef = useRef(editing);
   editingRef.current = editing;
   const moreOpenRef = useRef(moreOpen);
@@ -245,10 +251,12 @@ export function WallPhotoViewer({
     setAssignField(null);
     setMoreOpen(false);
     setTitle(note.title);
+    setOnPartNumber(note.onPartNumber ?? '');
     setDescription(note.description);
     setSpecialCase(note.specialCase ?? '');
     savedTextRef.current = {
       title: note.title,
+      onPartNumber: note.onPartNumber ?? '',
       description: note.description,
       specialCase: note.specialCase ?? '',
     };
@@ -259,14 +267,16 @@ export function WallPhotoViewer({
   useEffect(() => {
     if (editing) return;
     setTitle(note.title);
+    setOnPartNumber(note.onPartNumber ?? '');
     setDescription(note.description);
     setSpecialCase(note.specialCase ?? '');
     savedTextRef.current = {
       title: note.title,
+      onPartNumber: note.onPartNumber ?? '',
       description: note.description,
       specialCase: note.specialCase ?? '',
     };
-  }, [editing, note.title, note.description, note.specialCase]);
+  }, [editing, note.title, note.onPartNumber, note.description, note.specialCase]);
 
   useEffect(() => {
     if (index > images.length - 1) setIndex(Math.max(0, images.length - 1));
@@ -289,6 +299,9 @@ export function WallPhotoViewer({
     const saved = savedTextRef.current;
     const patch: WallPhotoSavePatch = {};
     if (draft.title !== saved.title) patch.title = draft.title;
+    if (draft.onPartNumber !== saved.onPartNumber) {
+      patch.onPartNumber = draft.onPartNumber;
+    }
     if (draft.description !== saved.description) {
       patch.description = draft.description;
     }
@@ -298,6 +311,7 @@ export function WallPhotoViewer({
     if (Object.keys(patch).length === 0) return;
     savedTextRef.current = {
       title: patch.title ?? saved.title,
+      onPartNumber: patch.onPartNumber ?? saved.onPartNumber,
       description: patch.description ?? saved.description,
       specialCase: patch.specialCase ?? saved.specialCase,
     };
@@ -465,13 +479,13 @@ export function WallPhotoViewer({
     };
   }, []);
 
-  async function copyPartNumber() {
-    if (!partNumber || editing) return;
+  async function copyIdentifier(kind: 'part' | 'onPart', value: string) {
+    if (!value || editing) return;
     try {
-      await navigator.clipboard.writeText(partNumber);
-      setCopied(true);
-      onPartNumberCopied?.(partNumber);
-      window.setTimeout(() => setCopied(false), 1200);
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      if (kind === 'part') onPartNumberCopied?.(value);
+      window.setTimeout(() => setCopied(null), 1200);
     } catch {
       // Clipboard may be blocked.
     }
@@ -526,35 +540,68 @@ export function WallPhotoViewer({
         <div className={styles.panel}>
           <header className={styles.top}>
             <div className={styles.identity}>
-              <p className={styles.kicker}>Part number</p>
-              {editing ? (
-                <input
-                  ref={titleRef}
-                  className={styles.partInput}
-                  value={title}
-                  onChange={(event) => setTitle(event.target.value)}
-                  onBlur={() => void persistText()}
-                  aria-label="Part number"
-                  readOnly={!canEditFields}
-                />
-              ) : (
-                <button
-                  type="button"
-                  className={styles.partButton}
-                  onClick={() => void copyPartNumber()}
-                  disabled={!partNumber}
-                >
-                  {partNumber || 'No part number'}
-                </button>
+              <p className={`${styles.kicker} ${styles.partKicker}`}>
+                Part number
+              </p>
+              <div className={styles.partRow}>
+                {editing ? (
+                  <input
+                    ref={titleRef}
+                    className={styles.partInput}
+                    value={title}
+                    onChange={(event) => setTitle(event.target.value)}
+                    onBlur={() => void persistText()}
+                    aria-label="Part number"
+                    readOnly={!canEditFields}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={styles.partButton}
+                    onClick={() => void copyIdentifier('part', partNumber)}
+                    disabled={!partNumber}
+                  >
+                    {partNumber || 'No part number'}
+                  </button>
+                )}
+                {copied === 'part' && (
+                  <span className={styles.copied}>Copied</span>
+                )}
+                {SHOW_NOTE_AUTHOR && authorLabel ? (
+                  <span className={styles.author}>
+                    {authorLabel === 'you'
+                      ? 'Created by you'
+                      : `Created by ${authorLabel}`}
+                  </span>
+                ) : null}
+              </div>
+              {(editing || onPartValue) && (
+                <div className={styles.onPart}>
+                  <p className={styles.kicker}>På delen</p>
+                  {editing ? (
+                    <input
+                      className={styles.onPartInput}
+                      value={onPartNumber}
+                      onChange={(event) => setOnPartNumber(event.target.value)}
+                      onBlur={() => void persistText()}
+                      aria-label="På delen"
+                      placeholder="Number on the part"
+                      readOnly={!canEditFields}
+                    />
+                  ) : (
+                    <button
+                      type="button"
+                      className={styles.onPartButton}
+                      onClick={() => void copyIdentifier('onPart', onPartValue)}
+                    >
+                      {onPartValue}
+                    </button>
+                  )}
+                  {copied === 'onPart' && (
+                    <span className={styles.copied}>Copied</span>
+                  )}
+                </div>
               )}
-              {copied && <span className={styles.copied}>Copied</span>}
-              {SHOW_NOTE_AUTHOR && authorLabel ? (
-                <span className={styles.author}>
-                  {authorLabel === 'you'
-                    ? 'Created by you'
-                    : `Created by ${authorLabel}`}
-                </span>
-              ) : null}
               {showBarcodes && partNumber ? (
                 <div className={styles.barcode}>
                   <Barcode title={partNumber} compact />

@@ -122,6 +122,7 @@ import { useLiveLibrarySync } from '../lib/useLiveLibrarySync';
 
 type NoteMetaPatch = {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   background?: NoteBackground;
   labelIds?: string[];
@@ -1424,6 +1425,7 @@ export default function App({ session }: { session: Session | null }) {
   function isBlankNote(note: NoteWithUrls) {
     return (
       !note.title.trim() &&
+      !(note.onPartNumber ?? '').trim() &&
       !note.description.trim() &&
       note.images.length === 0 &&
       note.labelIds.length === 0 &&
@@ -1516,6 +1518,7 @@ export default function App({ session }: { session: Session | null }) {
 
   async function handleCloseEditor(draft?: {
     title: string;
+    onPartNumber: string;
     description: string;
     specialCase: string;
   }) {
@@ -1533,6 +1536,7 @@ export default function App({ session }: { session: Session | null }) {
       const merged: NoteWithUrls = {
         ...activeNote,
         title: draft.title,
+        onPartNumber: draft.onPartNumber,
         description: draft.description,
         specialCase: draft.specialCase,
         // Keep wall position unless part number changed.
@@ -1783,6 +1787,9 @@ export default function App({ session }: { session: Session | null }) {
         return {
           ...n,
           ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.onPartNumber !== undefined
+            ? { onPartNumber: patch.onPartNumber }
+            : {}),
           ...(patch.description !== undefined
             ? { description: patch.description }
             : {}),
