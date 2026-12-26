@@ -9,8 +9,28 @@ export type WallGroup = {
   notes: NoteWithUrls[];
 };
 
-/** Cards shown per wall group before “See more”. */
+/** Minimum cards shown per wall group before “See more”. */
 export const WALL_GROUP_PREVIEW_LIMIT = 4;
+
+/**
+ * Collapsed group size for the current grid.
+ * Wide grids show one full row. Narrower grids show the smallest number of
+ * full rows that still reaches {@link WALL_GROUP_PREVIEW_LIMIT}.
+ */
+export function wallGroupPreviewCount(columnCount: number): number {
+  const columns = Number.isFinite(columnCount)
+    ? Math.max(1, Math.floor(columnCount))
+    : 1;
+  if (columns >= WALL_GROUP_PREVIEW_LIMIT) return columns;
+  return Math.ceil(WALL_GROUP_PREVIEW_LIMIT / columns) * columns;
+}
+
+/** Resolved `grid-template-columns` track count, or 0 when the grid is not laid out. */
+export function gridTrackCount(gridTemplateColumns: string): number {
+  const value = gridTemplateColumns.trim();
+  if (!value || value === 'none') return 0;
+  return value.split(/\s+/).filter(Boolean).length;
+}
 
 const NONE_KEY = '__none__';
 
