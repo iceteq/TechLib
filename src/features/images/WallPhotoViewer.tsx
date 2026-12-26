@@ -505,6 +505,7 @@ export function WallPhotoViewer({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (document.getElementById('stock-choice-title')) return;
       if (assignFieldRef.current) return;
       if (relatedPickerRef.current) {
         if (event.key === 'Escape') {
