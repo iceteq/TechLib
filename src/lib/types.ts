@@ -121,6 +121,12 @@ export interface Note {
   /** Single stock location (bay/shelf code), or null when unset. */
   stockId: string | null;
   /**
+   * True when a person chose the stock (or chose a create-place stock).
+   * Part-number guesses must not replace or clear a manual stock.
+   * Choosing “No stock” clears this so a later guess may fill it.
+   */
+  stockManual: boolean;
+  /**
    * Source of the main (first) reference photo.
    * Applies to the note as a whole — not per image.
    */

@@ -77,7 +77,7 @@ interface TechLibDB extends DBSchema {
 }
 
 const DB_NAME = 'techlib';
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 let dbPromise: Promise<IDBPDatabase<TechLibDB>> | null = null;
 const urlCache = new Map<string, string>();
@@ -108,6 +108,7 @@ function normalizeNote(note: Note & { category?: string }): Note {
     askItems: normalizeAskItems(note.askItems),
     categoryId,
     stockId: note.stockId ?? null,
+    stockManual: Boolean(note.stockManual ?? note.stockId),
     photoSource: parsePhotoSource(note.photoSource),
     specialCase: note.specialCase ?? '',
     pinned: Boolean(note.pinned),
@@ -346,6 +347,7 @@ export async function createNote(input?: {
   guidelineLines?: GuidelineLine[];
   categoryId?: string | null;
   stockId?: string | null;
+  stockManual?: boolean;
   photoSource?: import('./types').PhotoSource | null;
   specialCase?: string;
   labelIds?: string[];
@@ -369,6 +371,7 @@ export async function createNote(input?: {
     askItems: [],
     categoryId: input?.categoryId ?? null,
     stockId: input?.stockId ?? null,
+    stockManual: input?.stockManual ?? Boolean(input?.stockId),
     photoSource: parsePhotoSource(input?.photoSource),
     specialCase: input?.specialCase ?? '',
     pinned: false,
@@ -406,6 +409,7 @@ export async function updateNote(
       | 'guidelineLines'
       | 'categoryId'
       | 'stockId'
+      | 'stockManual'
       | 'photoSource'
       | 'specialCase'
       | 'askItems'
@@ -465,6 +469,13 @@ export async function updateNote(
     ...(askItems !== undefined ? { askItems: normalizeAskItems(askItems) } : {}),
     ...(photoSource !== undefined
       ? { photoSource: parsePhotoSource(photoSource) }
+      : {}),
+    ...('stockId' in patch
+      ? {
+          stockId: patch.stockId ?? null,
+          stockManual:
+            patch.stockManual ?? (patch.stockId != null),
+        }
       : {}),
     guidelineLines,
     disposition,
@@ -842,6 +853,7 @@ export async function deleteStockLocation(id: string): Promise<void> {
     await db.put('notes', {
       ...normalized,
       stockId: null,
+      stockManual: false,
       updatedAt: now,
       activityAt: now,
     });

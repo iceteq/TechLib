@@ -136,6 +136,7 @@ type NoteMetaPatch = {
   guidelineLines?: GuidelineLine[];
   categoryId?: string | null;
   stockId?: string | null;
+  stockManual?: boolean;
   photoSource?: import('../lib/types').PhotoSource | null;
   specialCase?: string;
   askItems?: import('../lib/types').NoteAskItem[];
@@ -523,14 +524,17 @@ export default function App({ session }: { session: Session | null }) {
     setNotes((prev) => {
       const next = prev.map((note) =>
         note.id === noteId
-          ? { ...note, stockId: location.id, activityAt: now }
+          ? { ...note, stockId: location.id, stockManual: true, activityAt: now }
           : note,
       );
       return [...next].sort(compareWallNotes);
     });
     try {
       markLocalNoteTouch(noteId);
-      const updated = await store.updateNote(noteId, { stockId: location.id });
+      const updated = await store.updateNote(noteId, {
+        stockId: location.id,
+        stockManual: true,
+      });
       if (updated) applyNoteToState(updated);
       else {
         setNotes((prev) =>
@@ -1790,16 +1794,17 @@ export default function App({ session }: { session: Session | null }) {
     const meta = createMetaRef.current;
     try {
       for (const draft of drafts) {
-        const stockId = await stockIdForPartNumber(
-          draft.title,
-          meta.stockId ?? null,
-        );
+        const manualStockId = meta.stockId ?? null;
+        const stockId = manualStockId
+          ? manualStockId
+          : await stockIdForPartNumber(draft.title, null);
         const note = await store.createNote({
           title: draft.title,
           description: draft.description,
           specialCase: draft.specialCase,
           ...meta,
           stockId,
+          stockManual: Boolean(manualStockId),
           labelIds: [],
         });
         createdIds.push(note.id);
@@ -1978,12 +1983,17 @@ export default function App({ session }: { session: Session | null }) {
       incident: string;
       installation: string;
     } | null = null;
-    if (patch.title !== undefined && patch.stockId === undefined) {
+    if (
+      patch.title !== undefined &&
+      patch.stockId === undefined &&
+      !current.stockManual
+    ) {
       const guess = guessStockFromPartNumber(patch.title);
       if (guess.kind === 'stock') {
         const location = await ensureStockByName(guess.stock);
         if (location && location.id !== current.stockId) {
           patch.stockId = location.id;
+          patch.stockManual = false;
         }
       } else if (guess.kind === 'choice') {
         pendingStockChoice = {
@@ -1994,8 +2004,9 @@ export default function App({ session }: { session: Session | null }) {
           installation: guess.installation,
         };
       } else if (patch.title.trim() && current.stockId) {
-        // Unknown part numbers must not keep a guessed or default stock.
+        // Unknown part numbers clear only an automatic guess, never a manual stock.
         patch.stockId = null;
+        patch.stockManual = false;
       }
     }
 
@@ -2042,7 +2053,12 @@ export default function App({ session }: { session: Session | null }) {
           ...('categoryId' in patch
             ? { categoryId: patch.categoryId ?? null }
             : {}),
-          ...('stockId' in patch ? { stockId: patch.stockId ?? null } : {}),
+          ...('stockId' in patch
+            ? {
+                stockId: patch.stockId ?? null,
+                stockManual: patch.stockManual ?? patch.stockId != null,
+              }
+            : {}),
           ...('photoSource' in patch
             ? { photoSource: patch.photoSource ?? null }
             : {}),
@@ -2599,7 +2615,12 @@ export default function App({ session }: { session: Session | null }) {
           ...('categoryId' in patch
             ? { categoryId: patch.categoryId ?? null }
             : {}),
-          ...('stockId' in patch ? { stockId: patch.stockId ?? null } : {}),
+          ...('stockId' in patch
+            ? {
+                stockId: patch.stockId ?? null,
+                stockManual: patch.stockId != null,
+              }
+            : {}),
           ...('photoSource' in patch
             ? { photoSource: patch.photoSource ?? null }
             : {}),
