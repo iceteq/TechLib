@@ -598,20 +598,6 @@ export function WallPhotoViewer({
       }}
     >
       <div className={styles.shell}>
-        {canBrowse && (
-          <button
-            type="button"
-            className={`${styles.relatedNav} ${styles.relatedPrev}`}
-            onClick={() => stepBrowse(-1)}
-            aria-label="Previous note"
-          >
-            <ChevronLeft size={26} />
-            <span>Previous</span>
-          </button>
-        )}
-        {browseLabel && (
-          <span className={styles.browseCount}>{browseLabel}</span>
-        )}
         <div className={styles.panel}>
           <header className={styles.top}>
             <div className={styles.identity}>
@@ -938,6 +924,9 @@ export function WallPhotoViewer({
                   {imageBusyCount > 0 ? 'Adding photo…' : 'No photo on this note'}
                 </p>
               )}
+              {browseLabel && (
+                <span className={styles.browseCount}>{browseLabel}</span>
+              )}
             </div>
 
             <aside className={styles.facts} aria-label="Note details">
@@ -1217,17 +1206,6 @@ export function WallPhotoViewer({
           </div>
           )}
         </div>
-        {canBrowse && (
-          <button
-            type="button"
-            className={`${styles.relatedNav} ${styles.relatedNext}`}
-            onClick={() => stepBrowse(1)}
-            aria-label="Next note"
-          >
-            <span>Next</span>
-            <ChevronRight size={26} />
-          </button>
-        )}
       </div>
       {canStepWall && (
         <div className={styles.wallNav}>
