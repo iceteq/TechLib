@@ -114,6 +114,17 @@
   gap: 0.5rem;
 }
 
+.wallNav {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.wallNav .iconButton:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 .counter {
   color: rgba(248, 250, 252, 0.78);
   font-size: 0.85rem;
@@ -500,8 +511,13 @@
   }
 
   .topActions {
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    max-width: 11.5rem;
+  }
+
+  .wallNav .counter {
+    font-size: 0.75rem;
   }
 
   .below {
