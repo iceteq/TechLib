@@ -596,22 +596,10 @@ export function WallPhotoViewer({
           </button>
         )}
         <div className={styles.panel}>
-          {previewing && (
-            <div className={styles.previewBar}>
-              <p className={styles.previewLabel}>Related to {originTitle}</p>
-              <button
-                type="button"
-                className={styles.openThis}
-                onClick={() => void openThisNote()}
-              >
-                Open this note
-              </button>
-            </div>
-          )}
           <header className={styles.top}>
             <div className={styles.identity}>
               <p className={`${styles.kicker} ${styles.partKicker}`}>
-                Part number
+                {previewing ? `Related to ${originTitle}` : 'Part number'}
               </p>
               <div className={styles.partRow}>
                 {editing ? (
@@ -679,6 +667,15 @@ export function WallPhotoViewer({
               ) : null}
             </div>
             <div className={styles.topActions}>
+              {previewing && (
+                <button
+                  type="button"
+                  className={styles.openThis}
+                  onClick={() => void openThisNote()}
+                >
+                  Open this note
+                </button>
+              )}
               {images.length > 0 && (
                 <span className={styles.counter}>
                   {safeIndex + 1} / {images.length}
