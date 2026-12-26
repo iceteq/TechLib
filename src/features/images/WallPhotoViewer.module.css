@@ -4,24 +4,42 @@
   z-index: 70;
   display: grid;
   place-items: center;
-  padding: 1rem;
+  padding: 0.75rem;
   background: rgba(8, 10, 14, 0.96);
   overscroll-behavior: none;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.45rem;
+  width: min(1240px, 100%);
+  height: min(96dvh, 980px);
+  max-height: min(96dvh, 980px);
+  min-height: 0;
+}
+
+.shell:not(:has(.relatedNav)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  gap: 0.75rem;
-  width: min(1080px, 100%);
-  max-height: min(94dvh, 920px);
+  gap: 0.7rem;
+  min-width: 0;
   min-height: 0;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
   color: #f8fafc;
 }
 
 .top,
-.footer,
-.lockBanner {
+.lockBanner,
+.moreMenu,
+.photoTools {
   flex-shrink: 0;
 }
 
@@ -70,15 +88,24 @@
 
 .partInput {
   width: min(28rem, 100%);
-  padding: 0.15rem 0.4rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   outline: none;
 }
 
-.copied {
+.copied,
+.author {
   color: rgba(248, 250, 252, 0.78);
   font-size: 0.8rem;
+}
+
+.barcode {
+  display: inline-flex;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+  background: #ffffff;
 }
 
 .topActions {
@@ -90,6 +117,7 @@
 .counter {
   color: rgba(248, 250, 252, 0.78);
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .iconButton,
@@ -97,7 +125,10 @@
 .primary,
 .secondary,
 .takeOver,
-.factButton {
+.factButton,
+.relatedNav,
+.moreMenu button,
+.swatch {
   font: inherit;
   cursor: pointer;
 }
@@ -116,6 +147,25 @@
 .iconButton {
   width: 2.25rem;
   height: 2.25rem;
+}
+
+.relatedNav {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  gap: 0.15rem;
+  width: 3.1rem;
+  min-height: 5.5rem;
+  padding: 0.45rem 0.2rem;
+  border: none;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .lockBanner {
@@ -139,25 +189,72 @@
   color: #1f2328;
 }
 
+.moreMenu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.55rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.moreMenu button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border: none;
+  border-radius: 999px;
+  padding: 0.4rem 0.7rem;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.danger {
+  color: #fecaca !important;
+}
+
+.swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.swatch {
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 2px solid transparent;
+  border-radius: 999px;
+  padding: 0;
+}
+
+.swatchActive {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
+}
+
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 220px;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
   gap: 0.85rem;
-  min-height: 0;
   flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .photoWrap {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 240px;
+  min-height: 0;
   min-width: 0;
+  height: 100%;
 }
 
 .photo {
   width: 100%;
-  height: min(58dvh, 620px);
+  height: 100%;
+  max-height: 100%;
   object-fit: contain;
   border-radius: 12px;
 }
@@ -187,12 +284,18 @@
 .facts {
   display: flex;
   flex-direction: column;
-  gap: 0.7rem;
+  gap: 0.65rem;
   min-width: 0;
+  min-height: 0;
+  max-height: 100%;
   padding: 0.75rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   overflow: auto;
+}
+
+.facts > * {
+  flex-shrink: 0;
 }
 
 .fact {
@@ -200,7 +303,7 @@
   gap: 0.2rem;
 }
 
-.fact span {
+.fact > span {
   color: rgba(248, 250, 252, 0.66);
   font-size: 0.75rem;
 }
@@ -230,6 +333,15 @@
   color: #ffffff;
 }
 
+.photoSource {
+  display: inline-flex;
+  width: fit-content;
+  padding: 0.15rem 0.2rem;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2328;
+}
+
 .specialInput {
   width: 100%;
   box-sizing: border-box;
@@ -244,8 +356,6 @@
 
 .descriptionBlock {
   flex-shrink: 0;
-  max-height: 9.5rem;
-  overflow: auto;
 }
 
 .description {
@@ -264,14 +374,18 @@
   color: var(--text);
 }
 
-.footer {
+.sideActions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+  margin-top: auto;
 }
 
 .primary,
 .secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   border: none;
   border-radius: 999px;
   padding: 0.5rem 0.9rem;
@@ -282,9 +396,35 @@
   color: #ffffff;
 }
 
+.primary:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .secondary {
   background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
+}
+
+.secondary:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.photoTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.below {
+  flex: 0 1 auto;
+  max-height: 28vh;
+  overflow: auto;
+  padding: 0.75rem 0.85rem 0.9rem;
+  border-radius: 12px;
+  background: #f7f8fa;
+  color: var(--text);
 }
 
 @media (max-width: 800px) {
@@ -295,30 +435,80 @@
     bottom: auto;
     width: var(--vv-width, 100%);
     height: var(--vv-height, 100%);
-    padding: 0.7rem;
+    padding: 0.65rem;
   }
 
-  .panel {
+  .shell {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "prev next"
+      "panel panel";
     width: 100%;
     max-height: 100%;
     height: 100%;
+    align-items: stretch;
+  }
+
+  .shell:not(:has(.relatedNav)) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "panel";
+  }
+
+  .relatedPrev {
+    grid-area: prev;
+    width: 100%;
+    min-height: 2.6rem;
+    flex-direction: row;
+  }
+
+  .relatedNext {
+    grid-area: next;
+    width: 100%;
+    min-height: 2.6rem;
+    flex-direction: row;
+  }
+
+  .panel {
+    grid-area: panel;
+    max-height: none;
+    height: 100%;
+    overflow: auto;
   }
 
   .stage {
     grid-template-columns: 1fr;
-    overflow: auto;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .photoWrap {
+    height: auto;
+    min-height: 180px;
   }
 
   .photo {
-    height: min(42dvh, 420px);
+    height: min(38dvh, 360px);
+    max-height: min(38dvh, 360px);
   }
 
   .facts {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
+    max-height: none;
   }
 
-  .descriptionBlock {
-    max-height: 7.5rem;
+  .relatedCounter {
+    display: none;
+  }
+
+  .topActions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .below {
+    max-height: none;
+  }
+
+  .facts {
+    display: flex;
   }
 }
