@@ -25,7 +25,7 @@ export const SHOW_REACTIONS = false;
  * When true, the open note editor shows a short author label from
  * `createdBy` (email local-part, or “you” for the current user).
  */
-export const SHOW_NOTE_AUTHOR = false;
+export const SHOW_NOTE_AUTHOR = true;
 
 /**
  * When true, wall cards briefly highlight when live sync applies a

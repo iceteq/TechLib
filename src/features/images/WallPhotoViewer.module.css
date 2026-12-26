@@ -81,25 +81,16 @@
 }
 
 .identity {
-  display: contents;
-}
-
-.partKicker {
   grid-column: 1;
   grid-row: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
-.partLine {
-  grid-column: 1;
-  grid-row: 2;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
   min-width: 0;
+  min-height: 2.25rem;
+}
+
+.identity:not(:has(.barcode)) {
+  min-height: 0;
 }
 
 .partRow,
@@ -116,8 +107,6 @@
 }
 
 .onPart {
-  grid-column: 1 / -1;
-  grid-row: 3;
   width: 100%;
 }
 
@@ -183,9 +172,14 @@
   font-weight: 500;
 }
 
-.copied,
-.author {
+.copied {
   color: rgba(248, 250, 252, 0.78);
+  font-size: 0.8rem;
+}
+
+.author {
+  margin: auto 0 0;
+  color: rgba(248, 250, 252, 0.62);
   font-size: 0.8rem;
 }
 
@@ -198,7 +192,7 @@
 
 .topActions {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   align-self: center;
@@ -346,30 +340,66 @@
 
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+  gap: 0.85rem;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
 }
 
 .photoWrap {
-  position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
   min-height: 0;
   min-width: 0;
   height: 100%;
-  overflow: hidden;
   touch-action: pan-y;
+}
+
+.photoChrome {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.photoIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.photoCounter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-width: 3.4rem;
+  height: 2.25rem;
+  color: rgba(248, 250, 252, 0.78);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.photoStage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
 }
 
 .photo {
   width: 100%;
   height: 100%;
-  max-width: 100%;
   max-height: 100%;
-  min-width: 0;
-  min-height: 0;
   object-fit: contain;
   border-radius: 12px;
 }
@@ -397,28 +427,35 @@
 }
 
 .facts {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.25rem, 1fr));
-  gap: 0.45rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
   min-width: 0;
-  padding: 0.1rem 0.15rem 0.15rem;
+  min-height: 0;
+  max-height: 100%;
+  padding: 0.75rem;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: auto;
+}
+
+.facts > * {
+  flex-shrink: 0;
 }
 
 .fact {
   display: grid;
-  align-content: start;
-  gap: 0.12rem;
-  min-width: 0;
+  gap: 0.2rem;
 }
 
 .fact > span {
-  color: var(--text-muted);
-  font-size: 0.72rem;
+  color: rgba(248, 250, 252, 0.66);
+  font-size: 0.75rem;
 }
 
 .fact strong,
 .factButton {
-  color: var(--text);
+  color: #ffffff;
   font-size: 0.9rem;
   font-weight: 600;
   text-align: left;
@@ -430,48 +467,53 @@
   background: transparent;
 }
 
-.factButton:hover {
-  color: var(--accent);
-}
-
 .labelRow {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
 }
 
+.labelRow span {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
 .photoSource {
   display: inline-flex;
   width: fit-content;
+  padding: 0.15rem 0.2rem;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2328;
 }
 
 .specialInput {
   width: 100%;
   box-sizing: border-box;
   resize: vertical;
-  border: 1px solid var(--border);
+  border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 8px;
   padding: 0.4rem 0.5rem;
-  background: #ffffff;
-  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
   font: inherit;
 }
 
 .descriptionBlock {
-  grid-column: 1 / -1;
+  flex-shrink: 0;
 }
 
 .description {
-  margin: 0;
-  color: var(--text);
-  font-size: 0.92rem;
-  line-height: 1.4;
+  margin: 0.2rem 0 0;
+  color: rgba(248, 250, 252, 0.94);
+  font-size: 0.95rem;
+  line-height: 1.45;
   white-space: pre-wrap;
 }
 
 .descriptionEdit {
-  padding: 0.35rem 0.45rem;
-  border: 1px solid var(--border);
+  margin-top: 0.25rem;
+  padding: 0.45rem 0.55rem;
   border-radius: 10px;
   background: #ffffff;
   color: var(--text);
@@ -514,14 +556,9 @@
 }
 
 .below {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
   flex: 0 0 auto;
-  min-height: 0;
-  max-height: min(46vh, 26rem);
-  overflow: auto;
-  padding: 0.55rem 0.65rem 0.5rem;
+  overflow: visible;
+  padding: 0.4rem 0.55rem 0.45rem;
   border-radius: 12px;
   background: #f7f8fa;
   color: var(--text);
@@ -602,7 +639,7 @@
     grid-template-columns: 1fr;
     flex: 1 1 auto;
     min-height: 0;
-    overflow: hidden;
+    overflow: auto;
   }
 
   .photoWrap {
@@ -610,38 +647,43 @@
     min-height: 140px;
   }
 
+  .photoStage {
+    min-height: 140px;
+  }
+
   .photo {
-    height: min(24dvh, 210px);
-    max-height: min(24dvh, 210px);
+    height: min(28dvh, 240px);
+    max-height: min(28dvh, 240px);
+  }
+
+  .facts {
+    max-height: none;
   }
 
   .top {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 6.3rem;
+    min-height: 0;
   }
 
-  .partKicker,
-  .partLine,
-  .onPart,
+  .identity,
   .topActions {
     grid-column: 1;
   }
 
-  .partKicker {
+  .identity {
     grid-row: 1;
   }
 
-  .partLine {
-    grid-row: 2;
-    flex-wrap: wrap;
+  .identity:not(:has(.barcode)) {
+    display: none;
   }
 
-  .onPart {
-    grid-row: 3;
+  .top:not(:has(.barcode)) .topActions {
+    grid-row: 1;
   }
 
   .topActions {
-    grid-row: 4;
+    grid-row: 2;
     flex-wrap: wrap;
     justify-content: flex-end;
     width: 100%;
@@ -654,11 +696,11 @@
   }
 
   .below {
-    flex: 0 1 auto;
-    max-height: min(52dvh, 28rem);
+    flex: 0 0 auto;
+    max-height: none;
   }
 
   .facts {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
   }
 }
