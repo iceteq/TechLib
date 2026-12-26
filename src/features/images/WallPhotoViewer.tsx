@@ -193,7 +193,7 @@ export function WallPhotoViewer({
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const [index, setIndex] = useState(0);
   const [editing, setEditing] = useState(
-    () => canEdit && isBlankDraft(note),
+    () => canEdit && !previewing && isBlankDraft(note),
   );
   const [title, setTitle] = useState(note.title);
   const [onPartNumber, setOnPartNumber] = useState(note.onPartNumber ?? '');
@@ -283,9 +283,10 @@ export function WallPhotoViewer({
 
   useEffect(() => {
     setIndex(0);
-    setEditing(canEdit && isBlankDraft(note));
+    setEditing(canEdit && !previewing && isBlankDraft(note));
     setAssignField(null);
     setMoreOpen(false);
+    setCopied(null);
     setTitle(note.title);
     setOnPartNumber(note.onPartNumber ?? '');
     setDescription(note.description);
@@ -667,15 +668,16 @@ export function WallPhotoViewer({
               ) : null}
             </div>
             <div className={styles.topActions}>
-              {previewing && (
-                <button
-                  type="button"
-                  className={styles.openThis}
-                  onClick={() => void openThisNote()}
-                >
-                  Open this note
-                </button>
-              )}
+              <button
+                type="button"
+                className={`${styles.openThis} ${previewing ? '' : styles.openThisIdle}`}
+                onClick={() => void openThisNote()}
+                disabled={!previewing}
+                tabIndex={previewing ? undefined : -1}
+                aria-hidden={!previewing}
+              >
+                Open this note
+              </button>
               {images.length > 0 && (
                 <span className={styles.counter}>
                   {safeIndex + 1} / {images.length}
@@ -826,7 +828,7 @@ export function WallPhotoViewer({
             </p>
           )}
           {editLockChecking && (
-            <p className={styles.lockBanner} role="status">
+            <p className={styles.srOnly} role="status">
               Checking who is editing…
             </p>
           )}

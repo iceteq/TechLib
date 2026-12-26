@@ -1126,14 +1126,27 @@ export default function App({ session }: { session: Session | null }) {
       : null;
   const activeNoteIsBinned = activeNote?.deletedAt != null;
   const canEditActiveNote = noteMutable(activeNote?.createdBy);
+  const previewingRelated = Boolean(
+    browseOriginId && activeNoteId && browseOriginId !== activeNoteId,
+  );
+  // Preview is look-only: skip the edit-lock claim so browsing related notes
+  // does not flash "Checking who is editing…" or take a lease on a glanced note.
   const editLock = useNoteEditLock(
-    activeNote?.id ?? null,
-    Boolean(activeNote && canEditActiveNote && isCloudConfigured()),
+    previewingRelated ? null : (activeNote?.id ?? null),
+    Boolean(
+      activeNote &&
+        canEditActiveNote &&
+        isCloudConfigured() &&
+        !previewingRelated,
+    ),
   );
   const editLockedByOther = editLock.blockedByOther;
   /** Authorship + soft lock: may mutate the currently open note. */
   const canMutateOpenNote =
-    canEditActiveNote && !editLockedByOther && !editLock.checking;
+    canEditActiveNote &&
+    !editLockedByOther &&
+    !editLock.checking &&
+    !previewingRelated;
   const canMutateOpenNoteRef = useRef(canMutateOpenNote);
   canMutateOpenNoteRef.current = canMutateOpenNote;
   const editorReadOnly = !canMutateOpenNote || activeNoteIsBinned;
@@ -1153,9 +1166,6 @@ export default function App({ session }: { session: Session | null }) {
         binnedNotes.find((n) => n.id === originNoteId) ??
         null)
       : null);
-  const previewingRelated = Boolean(
-    originNoteId && activeNoteId && originNoteId !== activeNoteId,
-  );
   const originRelatedNotes = useMemo((): RelatedNoteEntry[] => {
     if (!originNoteId || !originNote) return [];
     const linkIds = relatedIdsFromLinks(noteLinks, originNoteId);
@@ -3168,7 +3178,7 @@ export default function App({ session }: { session: Session | null }) {
 
       {activeNote && (
         <WallPhotoViewer
-          key={`${activeNote.id}-${editorEpoch}`}
+          key={editorEpoch}
           note={activeNote}
           labels={labels}
           noteTypes={noteTypes}
@@ -3181,7 +3191,8 @@ export default function App({ session }: { session: Session | null }) {
             isAdmin &&
             !editLockedByOther &&
             !editLock.checking &&
-            !activeNoteIsBinned
+            !activeNoteIsBinned &&
+            !previewingRelated
           }
           authorLabel={activeAuthorLabel}
           showBarcodes={viewPrefs.barcodes}
