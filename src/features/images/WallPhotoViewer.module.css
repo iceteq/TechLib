@@ -94,7 +94,7 @@
 }
 
 .partLine {
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-row: 2;
   display: flex;
   align-items: center;
@@ -198,10 +198,11 @@
 
 .topActions {
   grid-column: 2;
-  grid-row: 2;
+  grid-row: 1;
   display: flex;
   align-items: center;
   align-self: center;
+  justify-content: flex-end;
   gap: 0.5rem;
 }
 
@@ -217,6 +218,10 @@
   font-variant-numeric: tabular-nums;
   text-align: center;
   white-space: nowrap;
+}
+
+.browseCount {
+  display: none;
 }
 
 .iconButton,
@@ -355,19 +360,26 @@
 
 .photoWrap {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 0;
   min-width: 0;
   height: 100%;
+  overflow: hidden;
   touch-action: pan-y;
 }
 
 .photo {
+  display: block;
   width: 100%;
   height: 100%;
+  max-width: 100%;
   max-height: 100%;
-  object-fit: contain;
+  min-width: 0;
+  min-height: 0;
+  object-fit: cover;
+  object-position: center;
   border-radius: 12px;
 }
 
@@ -546,16 +558,33 @@
   }
 
   .shell {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: 1fr auto 1fr;
     grid-template-areas:
-      "prev next"
-      "panel panel";
+      "prev count next"
+      "panel panel panel";
     width: 100%;
     max-height: none;
     height: auto;
     min-height: 0;
     flex: 1 1 auto;
     align-items: stretch;
+  }
+
+  .browseCount {
+    grid-area: count;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 3.2rem;
+    padding: 0 0.35rem;
+    color: rgba(248, 250, 252, 0.78);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .browseCounter {
+    display: none;
   }
 
   .wallNav {
@@ -604,23 +633,28 @@
 
   .stage {
     grid-template-columns: 1fr;
+    align-content: start;
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    padding-bottom: 0.35rem;
   }
 
   .photoWrap {
-    height: auto;
-    min-height: 140px;
+    height: min(52dvh, 460px);
+    min-height: 220px;
   }
 
   .photo {
-    height: min(28dvh, 240px);
-    max-height: min(28dvh, 240px);
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
   }
 
   .facts {
     max-height: none;
+    min-height: min-content;
+    overflow: visible;
   }
 
   .top {
@@ -628,32 +662,29 @@
     min-height: 6.3rem;
   }
 
-  .partKicker,
-  .partLine,
-  .onPart,
   .topActions {
     grid-column: 1;
+    grid-row: 1;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    width: 100%;
+    max-width: none;
   }
 
   .partKicker {
-    grid-row: 1;
+    grid-column: 1;
+    grid-row: 2;
   }
 
   .partLine {
-    grid-row: 2;
+    grid-column: 1;
+    grid-row: 3;
     flex-wrap: wrap;
   }
 
   .onPart {
-    grid-row: 3;
-  }
-
-  .topActions {
+    grid-column: 1;
     grid-row: 4;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    width: 100%;
-    max-width: none;
   }
 
   .partButton,

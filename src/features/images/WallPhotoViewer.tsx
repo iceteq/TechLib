@@ -609,6 +609,9 @@ export function WallPhotoViewer({
             <span>Previous</span>
           </button>
         )}
+        {browseLabel && (
+          <span className={styles.browseCount}>{browseLabel}</span>
+        )}
         <div className={styles.panel}>
           <header className={styles.top}>
             <div className={styles.identity}>
@@ -720,7 +723,9 @@ export function WallPhotoViewer({
                 </span>
               )}
               {browseLabel && (
-                <span className={styles.counter}>{browseLabel}</span>
+                <span className={`${styles.counter} ${styles.browseCounter}`}>
+                  {browseLabel}
+                </span>
               )}
               <button
                 type="button"
