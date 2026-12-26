@@ -625,13 +625,6 @@ export function WallPhotoViewer({
                   {copied === 'part' && (
                     <span className={styles.copied}>Copied</span>
                   )}
-                  {SHOW_NOTE_AUTHOR && authorLabel ? (
-                    <span className={styles.author}>
-                      {authorLabel === 'you'
-                        ? 'Created by you'
-                        : `Created by ${authorLabel}`}
-                    </span>
-                  ) : null}
                 </div>
                 {showBarcodes && partNumber ? (
                   <div className={styles.barcode}>
@@ -641,7 +634,6 @@ export function WallPhotoViewer({
               </div>
               {(editing || onPartValue) && (
                 <div className={styles.onPart}>
-                  <p className={styles.kicker}>På delen</p>
                   {editing ? (
                     <input
                       className={styles.onPartInput}
@@ -1146,6 +1138,14 @@ export function WallPhotoViewer({
               />
             </div>
           )}
+
+          {SHOW_NOTE_AUTHOR && authorLabel ? (
+            <p className={styles.author}>
+              {authorLabel === 'you'
+                ? 'Created by you'
+                : `Created by ${authorLabel}`}
+            </p>
+          ) : null}
 
           {(samePartNotes.length > 0 ||
             similarNotes.length > 0 ||

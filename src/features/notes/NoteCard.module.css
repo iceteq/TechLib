@@ -448,11 +448,6 @@
   line-height: 1.3;
 }
 
-.onPart span {
-  margin-right: 0.35rem;
-  font-weight: 600;
-}
-
 .titleCopyable {
   cursor: copy;
   border-radius: 0.2rem;
