@@ -7,8 +7,8 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: 0.35rem;
-  margin-top: 0.85rem;
+  gap: 0.4rem;
+  margin-top: 0;
   border-radius: 12px;
   transition: background-color 180ms ease, box-shadow 180ms ease;
 }
@@ -37,8 +37,24 @@
 .header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0.35rem 0.75rem;
+}
+
+.addUsedWith {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+  padding: 0.2rem 0.55rem;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 .label {
@@ -73,28 +89,32 @@
 
 .list {
   display: flex;
-  gap: 0.65rem;
+  gap: 0.55rem;
   margin: 0;
-  padding: 0 0 0.15rem;
+  padding: 0;
   list-style: none;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 
 .item {
   position: relative;
   flex: 0 0 auto;
-  width: 6.75rem;
+  width: 11.5rem;
 }
 
 .open {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
   width: 100%;
-  padding: 0;
+  min-height: 3.1rem;
+  padding: 0.3rem 0.4rem;
   border: none;
-  background: transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--border) 28%, transparent);
   text-align: left;
   cursor: pointer;
   color: inherit;
@@ -106,9 +126,10 @@
 
 .thumb {
   display: block;
-  width: 100%;
-  aspect-ratio: 1;
-  border-radius: 10px;
+  flex: 0 0 auto;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 8px;
   overflow: hidden;
   background: color-mix(in srgb, var(--border) 55%, transparent);
 }
@@ -148,8 +169,8 @@
 
 .unlink {
   position: absolute;
-  top: 0.3rem;
-  right: 0.3rem;
+  top: 0.2rem;
+  right: 0.2rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;

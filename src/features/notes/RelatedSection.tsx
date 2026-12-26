@@ -1,5 +1,5 @@
-import type { ReactNode, Ref } from 'react';
-import { X } from 'lucide-react';
+import { useState, type ReactNode, type Ref } from 'react';
+import { Plus, X } from 'lucide-react';
 import type { NoteType, NoteWithUrls } from '../../lib/types';
 import { noteTypePathLabel } from '../../lib/noteTypes';
 import { SignedImage } from '../images/SignedImage';
@@ -39,7 +39,9 @@ export function RelatedSection({
   sectionRef,
   highlighted = false,
 }: RelatedSectionProps) {
-  const showUsedWith = usedWithNotes.length > 0 || Boolean(usedWithPicker);
+  const [addingUsedWith, setAddingUsedWith] = useState(false);
+  const canAddUsedWith = Boolean(usedWithPicker) && !readOnly;
+  const showUsedWith = usedWithNotes.length > 0 || canAddUsedWith;
   if (samePartNotes.length === 0 && !showUsedWith) return null;
 
   const rowNotes = [...samePartNotes, ...usedWithNotes];
@@ -60,6 +62,17 @@ export function RelatedSection({
         {onShowAllUsedWith && usedWithNotes.length > 0 && (
           <button type="button" className={styles.showAll} onClick={onShowAllUsedWith}>
             Show used with on wall
+          </button>
+        )}
+        {canAddUsedWith && (
+          <button
+            type="button"
+            className={styles.addUsedWith}
+            onClick={() => setAddingUsedWith((open) => !open)}
+            aria-expanded={addingUsedWith}
+          >
+            <Plus size={14} />
+            Add used with
           </button>
         )}
       </div>
@@ -111,7 +124,7 @@ export function RelatedSection({
           })}
         </ul>
       )}
-      {usedWithPicker}
+      {canAddUsedWith && addingUsedWith ? usedWithPicker : null}
     </div>
   );
 }

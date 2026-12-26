@@ -418,10 +418,9 @@
 }
 
 .below {
-  flex: 0 1 auto;
-  max-height: 28vh;
-  overflow: auto;
-  padding: 0.75rem 0.85rem 0.9rem;
+  flex: 0 0 auto;
+  overflow: visible;
+  padding: 0.65rem 0.85rem 0.7rem;
   border-radius: 12px;
   background: #f7f8fa;
   color: var(--text);
@@ -472,23 +471,24 @@
     grid-area: panel;
     max-height: none;
     height: 100%;
-    overflow: auto;
+    overflow: hidden;
   }
 
   .stage {
     grid-template-columns: 1fr;
-    flex: 0 0 auto;
-    overflow: visible;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
   }
 
   .photoWrap {
     height: auto;
-    min-height: 180px;
+    min-height: 140px;
   }
 
   .photo {
-    height: min(38dvh, 360px);
-    max-height: min(38dvh, 360px);
+    height: min(28dvh, 240px);
+    max-height: min(28dvh, 240px);
   }
 
   .facts {
@@ -502,6 +502,7 @@
   }
 
   .below {
+    flex: 0 0 auto;
     max-height: none;
   }
 

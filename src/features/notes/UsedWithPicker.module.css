@@ -1,6 +1,6 @@
 .wrap {
   position: relative;
-  margin-top: 0.35rem;
+  margin-top: 0;
 }
 
 .inputRow {
@@ -37,8 +37,12 @@
 }
 
 .menu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 0.3rem);
   list-style: none;
-  margin: 0.3rem 0 0;
+  margin: 0;
   padding: 0.35rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -49,7 +53,7 @@
   gap: 0.15rem;
   max-height: 220px;
   overflow: auto;
-  z-index: 2;
+  z-index: 4;
 }
 
 .option {
