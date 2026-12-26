@@ -173,7 +173,7 @@
 .author {
   flex-shrink: 0;
   align-self: flex-end;
-  margin: 0;
+  margin: auto 0 0;
   color: rgba(248, 250, 252, 0.62);
   font-size: 0.75rem;
   text-align: right;

@@ -1057,6 +1057,13 @@ export function WallPhotoViewer({
                 )}
               </div>
 
+              {SHOW_NOTE_AUTHOR && authorLabel ? (
+                <p className={styles.author}>
+                  {authorLabel === 'you'
+                    ? 'Created by you'
+                    : `Created by ${authorLabel}`}
+                </p>
+              ) : null}
             </aside>
           </div>
 
@@ -1138,14 +1145,6 @@ export function WallPhotoViewer({
               />
             </div>
           )}
-
-          {SHOW_NOTE_AUTHOR && authorLabel ? (
-            <p className={styles.author}>
-              {authorLabel === 'you'
-                ? 'Created by you'
-                : `Created by ${authorLabel}`}
-            </p>
-          ) : null}
 
           {(samePartNotes.length > 0 ||
             similarNotes.length > 0 ||
