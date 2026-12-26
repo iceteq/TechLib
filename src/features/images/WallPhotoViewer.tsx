@@ -52,7 +52,7 @@ import {
   RelatedSection,
   type RelatedNoteEntry,
 } from '../notes/RelatedSection';
-import { UsedWithPicker } from '../notes/UsedWithPicker';
+import { RelatedPickerDialog } from '../notes/RelatedPickerDialog';
 import { PhotoSourcePill } from './PhotoSourcePill';
 import { SignedImage } from './SignedImage';
 import styles from './WallPhotoViewer.module.css';
@@ -201,6 +201,9 @@ export function WallPhotoViewer({
   const [specialCase, setSpecialCase] = useState(note.specialCase ?? '');
   const [assignField, setAssignField] = useState<MetaAssignField | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [relatedPicker, setRelatedPicker] = useState<'similar' | 'usedWith' | null>(
+    null,
+  );
   const [copied, setCopied] = useState<'part' | 'onPart' | null>(null);
 
   const canMutateNow = canEdit && !readOnly && !editLockChecking;
@@ -276,6 +279,8 @@ export function WallPhotoViewer({
   editingRef.current = editing;
   const moreOpenRef = useRef(moreOpen);
   moreOpenRef.current = moreOpen;
+  const relatedPickerRef = useRef(relatedPicker);
+  relatedPickerRef.current = relatedPicker;
   const assignFieldRef = useRef(assignField);
   assignFieldRef.current = assignField;
   const canMutateRef = useRef(canMutateNow);
@@ -419,6 +424,14 @@ export function WallPhotoViewer({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (assignFieldRef.current) return;
+      if (relatedPickerRef.current) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          setRelatedPicker(null);
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -1171,26 +1184,15 @@ export function WallPhotoViewer({
               currentNoteId={note.id}
               onOpen={(noteId) => void openRelated(noteId)}
               onRemove={canEditRelated ? onRemoveRelated : undefined}
-              similarPicker={
-                canEditRelated && onAddSimilar ? (
-                  <UsedWithPicker
-                    notes={notes}
-                    noteTypes={noteTypes}
-                    excludeIds={relatedExcludeIds}
-                    onPick={onAddSimilar}
-                    ariaLabel="Add similar part"
-                  />
-                ) : undefined
+              onAddSimilar={
+                canEditRelated && onAddSimilar
+                  ? () => setRelatedPicker('similar')
+                  : undefined
               }
-              usedWithPicker={
-                canEditRelated && onAddUsedWith ? (
-                  <UsedWithPicker
-                    notes={notes}
-                    noteTypes={noteTypes}
-                    excludeIds={relatedExcludeIds}
-                    onPick={onAddUsedWith}
-                  />
-                ) : undefined
+              onAddUsedWith={
+                canEditRelated && onAddUsedWith
+                  ? () => setRelatedPicker('usedWith')
+                  : undefined
               }
             />
             {SHOW_ASK && (
@@ -1264,6 +1266,22 @@ export function WallPhotoViewer({
           onClose={() => setAssignField(null)}
         />
       )}
+      {relatedPicker &&
+        (relatedPicker === 'similar' ? onAddSimilar : onAddUsedWith) && (
+          <RelatedPickerDialog
+            kind={relatedPicker}
+            notes={notes}
+            noteTypes={noteTypes}
+            excludeIds={relatedExcludeIds}
+            currentNote={note}
+            onPick={(noteId) => {
+              const pick =
+                relatedPicker === 'similar' ? onAddSimilar : onAddUsedWith;
+              return pick?.(noteId);
+            }}
+            onClose={() => setRelatedPicker(null)}
+          />
+        )}
     </div>,
     document.body,
   );
