@@ -65,6 +65,7 @@ import { noteTypeDeleteIds, noteTypePathLabel } from '../lib/noteTypes';
 import { loadRecentOpens, touchRecentOpen } from '../lib/recentOpens';
 import { compareWallNotes, sortWallNotes } from '../lib/sortWallNotes';
 import { noteActivityAt, patchBumpsWallActivity } from '../lib/noteActivity';
+import { buildNoteBrowseOrder } from '../lib/noteBrowseOrder';
 import {
   relatedIdsFromLinks,
   mergeRelatedIds,
@@ -401,6 +402,11 @@ export default function App({ session }: { session: Session | null }) {
   const [usedWithHubLabel, setUsedWithHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
+  /** Note opened from the wall; browse order stays anchored here. */
+  const [browseOriginId, setBrowseOriginId] = useState<string | null>(null);
+  const browseOriginIdRef = useRef<string | null>(null);
+  const wallScrollYRef = useRef<number | null>(null);
+  const wallScrollRestoreGen = useRef(0);
   /** Note ids waiting to pulse on the wall after a capture create. */
   const pendingWallPulseIds = useRef<Set<string>>(new Set());
   const [wallPulseNoteIds, setWallPulseNoteIds] = useState<string[]>([]);
@@ -448,7 +454,12 @@ export default function App({ session }: { session: Session | null }) {
   });
 
   function openNote(noteId: string) {
-    setOpenedAtById((prev) => touchRecentOpen(noteId, prev));
+    if (activeNoteIdRef.current == null) {
+      wallScrollRestoreGen.current += 1;
+      browseOriginIdRef.current = noteId;
+      setBrowseOriginId(noteId);
+      wallScrollYRef.current = window.scrollY;
+    }
     setActiveNoteId(noteId);
     // Wall hydrate may only have thumb URLs — upgrade for editor / lightbox.
     void (async () => {
@@ -1132,9 +1143,45 @@ export default function App({ session }: { session: Session | null }) {
         });
       });
   }, [activeNoteId, activeNote, noteLinks, notes]);
-  const activeNavIndex = activeNoteId
-    ? visibleNotes.findIndex((n) => n.id === activeNoteId)
-    : -1;
+  const browseIds = useMemo(() => {
+    const originId = browseOriginId ?? activeNoteId;
+    if (!originId) return [];
+    const ids = buildNoteBrowseOrder({
+      originId,
+      notes,
+      noteLinks,
+      wallIds: visibleNotes.map((note) => note.id),
+    });
+    if (activeNoteId && !ids.includes(activeNoteId)) {
+      return [...ids, activeNoteId];
+    }
+    return ids;
+  }, [activeNoteId, browseOriginId, noteLinks, notes, visibleNotes]);
+  useEffect(() => {
+    if (activeNoteId != null) return;
+    const originId = browseOriginIdRef.current;
+    const top = wallScrollYRef.current;
+    if (originId == null && top == null) return;
+    browseOriginIdRef.current = null;
+    setBrowseOriginId(null);
+    if (originId) {
+      setOpenedAtById((prev) => touchRecentOpen(originId, prev));
+    }
+    if (top == null) return;
+    const generation = wallScrollRestoreGen.current;
+    const restore = () => {
+      if (wallScrollRestoreGen.current !== generation) return;
+      window.scrollTo(0, top);
+    };
+    restore();
+    const frame = window.requestAnimationFrame(() => {
+      restore();
+      if (wallScrollRestoreGen.current === generation) {
+        wallScrollYRef.current = null;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeNoteId]);
   const cartUnitCount = store.cartUnitCount(cartItems);
   const cartQuantities = useMemo(() => {
     const map: Record<string, number> = {};
@@ -3025,23 +3072,7 @@ export default function App({ session }: { session: Session | null }) {
           onOpenRelated={(noteId) => openNote(noteId)}
           onRemoveRelated={!editorReadOnly ? handleRemoveRelated : undefined}
           onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
-          onShowAllRelated={showRelatedForPartNumber}
-          onShowAllUsedWith={showUsedWithForNote}
-          navIndex={activeNavIndex}
-          navTotal={visibleNotes.length}
-          onNavigatePrev={() => {
-            if (activeNavIndex <= 0) return;
-            openNote(visibleNotes[activeNavIndex - 1].id);
-          }}
-          onNavigateNext={() => {
-            if (
-              activeNavIndex < 0 ||
-              activeNavIndex >= visibleNotes.length - 1
-            ) {
-              return;
-            }
-            openNote(visibleNotes[activeNavIndex + 1].id);
-          }}
+          browseIds={browseIds}
           onPartNumberCopied={() => {
             setLastCopiedNoteId(activeNote.id);
             setNotice('Part number copied');

@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { BACKGROUNDS } from '../../lib/backgrounds';
 import {
+  SHOW_ASK,
   SHOW_GUIDELINES,
   SHOW_NOTE_AUTHOR,
   SHOW_SORTED,
@@ -112,14 +113,9 @@ interface WallPhotoViewerProps {
   onOpenRelated: (noteId: string) => void;
   onRemoveRelated?: (noteId: string) => Promise<void>;
   onAddUsedWith?: (noteId: string) => Promise<void>;
-  onShowAllRelated?: (title: string) => void;
-  onShowAllUsedWith?: (noteId: string) => void;
   onPartNumberCopied?: (partNumber: string) => void;
-  /** 0-based index in the current wall list; -1 when the note is not in that list. */
-  navIndex?: number;
-  navTotal?: number;
-  onNavigatePrev?: () => void;
-  onNavigateNext?: () => void;
+  /** Opened note, same part number, used-with, then the rest of the wall. */
+  browseIds?: string[];
 }
 
 let noteViewTrapGeneration = 0;
@@ -166,13 +162,8 @@ export function WallPhotoViewer({
   onOpenRelated,
   onRemoveRelated,
   onAddUsedWith,
-  onShowAllRelated,
-  onShowAllUsedWith,
   onPartNumberCopied,
-  navIndex = -1,
-  navTotal = 0,
-  onNavigatePrev,
-  onNavigateNext,
+  browseIds = [],
 }: WallPhotoViewerProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -223,10 +214,8 @@ export function WallPhotoViewer({
       (item) => item.deletedAt == null && !samePartIdSet.has(item.id),
     )
     .sort(byTitle);
-  const relatedNavIds = [
-    ...samePartNotes.map((item) => item.id),
-    ...usedWithNotes.map((item) => item.id),
-  ];
+  const browseIndex = browseIds.indexOf(note.id);
+  const canBrowse = browseIds.length > 1;
   const usedWithExcludeIds = useMemo(() => {
     const ids = new Set<string>([note.id]);
     for (const item of samePartNotes) ids.add(item.id);
@@ -348,37 +337,16 @@ export function WallPhotoViewer({
     onOpenRelated(noteId);
   }
 
-  function stepRelated(delta: number) {
-    if (relatedNavIds.length === 0) return;
-    const current = relatedNavIds.indexOf(note.id);
-    const nextIndex =
-      current < 0
-        ? delta > 0
-          ? 0
-          : relatedNavIds.length - 1
-        : (current + delta + relatedNavIds.length) % relatedNavIds.length;
-    const next = relatedNavIds[nextIndex];
+  function stepBrowse(delta: number) {
+    if (!canBrowse || browseIndex < 0) return;
+    const next =
+      browseIds[(browseIndex + delta + browseIds.length) % browseIds.length];
     if (next) void openRelated(next);
   }
 
   function stepImage(delta: number) {
     if (images.length < 2) return;
     setIndex((current) => (current + delta + images.length) % images.length);
-  }
-
-  const canNavigateWall = navIndex >= 0 && navTotal > 1;
-  const canNavigatePrev = canNavigateWall && navIndex > 0 && Boolean(onNavigatePrev);
-  const canNavigateNext =
-    canNavigateWall && navIndex < navTotal - 1 && Boolean(onNavigateNext);
-
-  async function goWall(delta: number) {
-    if (assignFieldRef.current) return;
-    if (delta < 0 && !canNavigatePrev) return;
-    if (delta > 0 && !canNavigateNext) return;
-    if (editingRef.current) await finishEditing();
-    else await persistText();
-    if (delta < 0) onNavigatePrev?.();
-    else onNavigateNext?.();
   }
 
   useEffect(() => {
@@ -407,19 +375,14 @@ export function WallPhotoViewer({
       ) {
         return;
       }
-      if (event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
-        event.preventDefault();
-        void goWall(event.key === 'ArrowRight' ? 1 : -1);
-        return;
-      }
       if (event.key === 'ArrowRight') {
         event.preventDefault();
         if (images.length > 1) stepImage(1);
-        else stepRelated(1);
+        else stepBrowse(1);
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
         if (images.length > 1) stepImage(-1);
-        else stepRelated(-1);
+        else stepBrowse(-1);
       }
     }
 
@@ -526,12 +489,9 @@ export function WallPhotoViewer({
     void onReorderImages(ids);
   }
 
-  const relatedPosition = relatedNavIds.indexOf(note.id);
-  const relatedLabel =
-    relatedNavIds.length > 0
-      ? relatedPosition >= 0
-        ? `${relatedPosition + 1} / ${relatedNavIds.length} related`
-        : `${relatedNavIds.length} related`
+  const browseLabel =
+    canBrowse && browseIndex >= 0
+      ? `${browseIndex + 1} / ${browseIds.length}`
       : null;
 
   return createPortal(
@@ -552,15 +512,15 @@ export function WallPhotoViewer({
       }}
     >
       <div className={styles.shell}>
-        {relatedNavIds.length > 0 && (
+        {canBrowse && (
           <button
             type="button"
             className={`${styles.relatedNav} ${styles.relatedPrev}`}
-            onClick={() => stepRelated(-1)}
-            aria-label="Previous related note"
+            onClick={() => stepBrowse(-1)}
+            aria-label="Previous note"
           >
             <ChevronLeft size={26} />
-            <span>Related</span>
+            <span>Previous</span>
           </button>
         )}
         <div className={styles.panel}>
@@ -602,42 +562,13 @@ export function WallPhotoViewer({
               ) : null}
             </div>
             <div className={styles.topActions}>
-              {canNavigateWall && (
-                <div className={styles.wallNav} role="group" aria-label="Wall navigation">
-                  <button
-                    type="button"
-                    className={styles.iconButton}
-                    onClick={() => void goWall(-1)}
-                    disabled={!canNavigatePrev}
-                    aria-label="Previous note"
-                    title="Previous note (Alt+←)"
-                  >
-                    <ChevronLeft size={18} />
-                  </button>
-                  <span className={styles.counter}>
-                    {navIndex + 1} / {navTotal}
-                  </span>
-                  <button
-                    type="button"
-                    className={styles.iconButton}
-                    onClick={() => void goWall(1)}
-                    disabled={!canNavigateNext}
-                    aria-label="Next note"
-                    title="Next note (Alt+→)"
-                  >
-                    <ChevronRight size={18} />
-                  </button>
-                </div>
-              )}
               {images.length > 0 && (
                 <span className={styles.counter}>
                   {safeIndex + 1} / {images.length}
                 </span>
               )}
-              {relatedLabel && (
-                <span className={`${styles.counter} ${styles.relatedCounter}`}>
-                  {relatedLabel}
-                </span>
+              {browseLabel && (
+                <span className={styles.counter}>{browseLabel}</span>
               )}
               <button
                 type="button"
@@ -1084,16 +1015,6 @@ export function WallPhotoViewer({
               readOnly={!canEditFields}
               onOpen={(noteId) => void openRelated(noteId)}
               onRemove={canEditFields ? onRemoveRelated : undefined}
-              onShowAllRelated={
-                onShowAllRelated
-                  ? () => onShowAllRelated(title)
-                  : undefined
-              }
-              onShowAllUsedWith={
-                onShowAllUsedWith
-                  ? () => onShowAllUsedWith(note.id)
-                  : undefined
-              }
               usedWithPicker={
                 canEditFields && onAddUsedWith ? (
                   <UsedWithPicker
@@ -1105,26 +1026,28 @@ export function WallPhotoViewer({
                 ) : undefined
               }
             />
-            <AskSection
-              items={note.askItems ?? []}
-              typeName={
-                noteType
-                  ? (noteTypePathLabel(noteTypes, noteType.id) ?? noteType.name)
-                  : null
-              }
-              canManage={canManageAsk}
-              onChange={(askItems) => onSave({ askItems })}
-            />
+            {SHOW_ASK && (
+              <AskSection
+                items={note.askItems ?? []}
+                typeName={
+                  noteType
+                    ? (noteTypePathLabel(noteTypes, noteType.id) ?? noteType.name)
+                    : null
+                }
+                canManage={canManageAsk}
+                onChange={(askItems) => onSave({ askItems })}
+              />
+            )}
           </div>
         </div>
-        {relatedNavIds.length > 0 && (
+        {canBrowse && (
           <button
             type="button"
             className={`${styles.relatedNav} ${styles.relatedNext}`}
-            onClick={() => stepRelated(1)}
-            aria-label="Next related note"
+            onClick={() => stepBrowse(1)}
+            aria-label="Next note"
           >
-            <span>Related</span>
+            <span>Next</span>
             <ChevronRight size={26} />
           </button>
         )}
