@@ -211,6 +211,12 @@ export function WallPhotoViewer({
     null,
   );
   const [copied, setCopied] = useState<'part' | 'onPart' | null>(null);
+  const [relatedOpen, setRelatedOpen] = useState(false);
+  const [phoneLayout, setPhoneLayout] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 800px)').matches
+      : false,
+  );
 
   const canMutateNow = canEdit && !readOnly && !editLockChecking;
   const canEditFields = canMutateNow && editing;
@@ -321,6 +327,7 @@ export function WallPhotoViewer({
     setAssignField(null);
     setMoreOpen(false);
     setCopied(null);
+    setRelatedOpen(false);
     setTitle(note.title);
     setOnPartNumber(note.onPartNumber ?? '');
     setDescription(note.description);
@@ -635,6 +642,18 @@ export function WallPhotoViewer({
     };
   }, []);
 
+  useEffect(() => {
+    const media = window.matchMedia('(max-width: 800px)');
+    const sync = () => setPhoneLayout(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    setRelatedOpen(false);
+  }, [editing, note.id]);
+
   async function copyIdentifier(kind: 'part' | 'onPart', value: string) {
     if (!value || editing) return;
     try {
@@ -663,11 +682,29 @@ export function WallPhotoViewer({
     canBrowse && browseIndex >= 0
       ? `${browseIndex + 1} / ${browseIds.length}`
       : null;
+  const compactEdit = phoneLayout && editing;
+  const originShown =
+    samePartNotes.length > 0 ||
+    similarNotes.length > 0 ||
+    usedWithNotes.length > 0 ||
+    previewing;
+  const relatedCount =
+    (originShown ? 1 : 0) +
+    samePartNotes.length +
+    similarNotes.length +
+    usedWithNotes.length;
+  const showRelatedBlock =
+    samePartNotes.length > 0 ||
+    similarNotes.length > 0 ||
+    usedWithNotes.length > 0 ||
+    previewing ||
+    (canEditRelated && (onAddUsedWith || onAddSimilar)) ||
+    SHOW_ASK;
 
   return createPortal(
     <div
       ref={overlayRef}
-      className={styles.overlay}
+      className={`${styles.overlay}${editing ? ` ${styles.editing}` : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={partNumber ? `Note ${partNumber}` : 'Note without a part number'}
@@ -972,69 +1009,129 @@ export function WallPhotoViewer({
           )}
 
           <div className={styles.stage}>
-            <div
-              className={styles.photoWrap}
-              onPointerDown={(event) => {
-                if (
-                  event.target instanceof HTMLElement &&
-                  event.target.closest('button')
-                ) {
+            <div className={styles.photoCluster}>
+              <div
+                className={styles.photoWrap}
+                onPointerDown={(event) => {
+                  if (
+                    event.target instanceof HTMLElement &&
+                    event.target.closest('button')
+                  ) {
+                    swipeRef.current = null;
+                    return;
+                  }
+                  swipeRef.current = { x: event.clientX, y: event.clientY };
+                }}
+                onPointerUp={(event) => {
+                  const start = swipeRef.current;
                   swipeRef.current = null;
-                  return;
-                }
-                swipeRef.current = { x: event.clientX, y: event.clientY };
-              }}
-              onPointerUp={(event) => {
-                const start = swipeRef.current;
-                swipeRef.current = null;
-                if (!start) return;
-                const dx = event.clientX - start.x;
-                const dy = event.clientY - start.y;
-                if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return;
-                stepBrowse(dx < 0 ? 1 : -1);
-              }}
-              onPointerCancel={() => {
-                swipeRef.current = null;
-              }}
-            >
-              {images.length > 1 && (
-                <>
+                  if (!start) return;
+                  const dx = event.clientX - start.x;
+                  const dy = event.clientY - start.y;
+                  if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return;
+                  stepBrowse(dx < 0 ? 1 : -1);
+                }}
+                onPointerCancel={() => {
+                  swipeRef.current = null;
+                }}
+              >
+                {images.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.nav} ${styles.navPrev}`}
+                      onClick={() => stepImage(-1)}
+                      aria-label="Previous photo"
+                    >
+                      <ChevronLeft size={22} />
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.nav} ${styles.navNext}`}
+                      onClick={() => stepImage(1)}
+                      aria-label="Next photo"
+                    >
+                      <ChevronRight size={22} />
+                    </button>
+                  </>
+                )}
+                {active ? (
+                  <SignedImage
+                    imageId={active.id}
+                    src={active.url || active.thumbUrl}
+                    alt=""
+                    className={styles.photo}
+                    draggable={false}
+                  />
+                ) : (
+                  <p className={styles.emptyPhoto}>
+                    {imageBusyCount > 0
+                    ? 'Adding photo…'
+                    : compactEdit
+                      ? 'No photo'
+                      : 'No photo on this note'}
+                  </p>
+                )}
+                {images.length > 0 && (
+                  <span className={styles.photoCount}>
+                    {safeIndex + 1} / {images.length}
+                  </span>
+                )}
+              </div>
+            {editing && canMutateNow && (
+              <div
+                className={styles.photoToolsCompact}
+                role="group"
+                aria-label="Photo editing"
+              >
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  onClick={() => fileRef.current?.click()}
+                  aria-label="Add photo"
+                >
+                  <ImagePlus size={16} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  onClick={() => cameraRef.current?.click()}
+                  aria-label="Take photo"
+                >
+                  <Camera size={16} />
+                </button>
+                {active && (
                   <button
                     type="button"
-                    className={`${styles.nav} ${styles.navPrev}`}
-                    onClick={() => stepImage(-1)}
-                    aria-label="Previous photo"
+                    className={styles.iconButton}
+                    onClick={() => void onRemoveImage(active.id)}
+                    aria-label="Remove photo"
                   >
-                    <ChevronLeft size={22} />
+                    <Trash2 size={16} />
                   </button>
-                  <button
-                    type="button"
-                    className={`${styles.nav} ${styles.navNext}`}
-                    onClick={() => stepImage(1)}
-                    aria-label="Next photo"
-                  >
-                    <ChevronRight size={22} />
-                  </button>
-                </>
-              )}
-              {active ? (
-                <SignedImage
-                  imageId={active.id}
-                  src={active.url || active.thumbUrl}
-                  alt=""
-                  className={styles.photo}
-                  draggable={false}
-                />
-              ) : (
-                <p className={styles.emptyPhoto}>
-                  {imageBusyCount > 0 ? 'Adding photo…' : 'No photo on this note'}
-                </p>
-              )}
-              {images.length > 0 && (
-                <span className={styles.photoCount}>
-                  {safeIndex + 1} / {images.length}
-                </span>
-              )}
+                )}
+                {images.length > 1 && (
+                  <div className={styles.photoMove}>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={safeIndex === 0}
+                      onClick={() => moveImage(-1)}
+                    >
+                      Move earlier
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.secondary}
+                      disabled={safeIndex === images.length - 1}
+                      onClick={() => moveImage(1)}
+                    >
+                      Move later
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             </div>
 
             <aside className={styles.facts} aria-label="Note details">
@@ -1244,54 +1341,54 @@ export function WallPhotoViewer({
                   </button>
                 </>
               )}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*"
-                multiple
-                hidden
-                onChange={(event) => {
-                  const files = event.target.files;
-                  if (files && files.length > 0) void onAddImages(files);
-                  event.target.value = '';
-                }}
-              />
-              <input
-                ref={cameraRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                hidden
-                onChange={(event) => {
-                  const files = event.target.files;
-                  if (files && files.length > 0) void onAddImages(files);
-                  event.target.value = '';
-                }}
-              />
             </div>
           )}
 
-          {(samePartNotes.length > 0 ||
-            similarNotes.length > 0 ||
-            usedWithNotes.length > 0 ||
-            previewing ||
-            (canEditRelated && (onAddUsedWith || onAddSimilar)) ||
-            SHOW_ASK) && (
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0) void onAddImages(files);
+              event.target.value = '';
+            }}
+          />
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            hidden
+            onChange={(event) => {
+              const files = event.target.files;
+              if (files && files.length > 0) void onAddImages(files);
+              event.target.value = '';
+            }}
+          />
+
+          {showRelatedBlock && (
           <div className={styles.below}>
+            {compactEdit && (
+              <button
+                type="button"
+                className={styles.relatedToggle}
+                aria-expanded={relatedOpen}
+                onClick={() => setRelatedOpen((open) => !open)}
+              >
+                {relatedCount > 0 ? `Related · ${relatedCount}` : 'Related'}
+              </button>
+            )}
+            {(!compactEdit || relatedOpen) && (
             <RelatedSection
               samePartNotes={samePartNotes}
               similarNotes={similarNotes}
               usedWithNotes={usedWithNotes}
               noteTypes={noteTypes}
               readOnly={!canEditRelated}
-              originNote={
-                samePartNotes.length > 0 ||
-                similarNotes.length > 0 ||
-                usedWithNotes.length > 0 ||
-                previewing
-                  ? (originNote ?? note)
-                  : null
-              }
+              originNote={originShown ? (originNote ?? note) : null}
               currentNoteId={note.id}
               onOpen={(noteId) => void openRelated(noteId)}
               onRemove={canEditRelated ? onRemoveRelated : undefined}
@@ -1306,7 +1403,8 @@ export function WallPhotoViewer({
                   : undefined
               }
             />
-            {SHOW_ASK && (
+            )}
+            {SHOW_ASK && (!compactEdit || relatedOpen) && (
               <AskSection
                 items={note.askItems ?? []}
                 typeName={
@@ -1322,7 +1420,7 @@ export function WallPhotoViewer({
           )}
         </div>
       </div>
-      {canStepWall && (
+      {canStepWall && !compactEdit && (
         <div className={styles.wallNav}>
           <button
             type="button"
