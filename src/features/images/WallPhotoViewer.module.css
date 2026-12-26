@@ -611,24 +611,28 @@
 
   .stage {
     grid-template-columns: 1fr;
+    align-content: start;
     flex: 1 1 auto;
     min-height: 0;
     overflow: auto;
+    padding-bottom: 0.35rem;
   }
 
   .photoWrap {
-    height: auto;
-    min-height: 140px;
+    height: min(52dvh, 460px);
+    min-height: 220px;
   }
 
   .photo {
     width: 100%;
-    height: min(28dvh, 240px);
-    max-height: min(28dvh, 240px);
+    height: 100%;
+    max-height: 100%;
   }
 
   .facts {
     max-height: none;
+    min-height: min-content;
+    overflow: visible;
   }
 
   .top {
