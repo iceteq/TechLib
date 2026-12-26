@@ -5,7 +5,9 @@
 -- and migrations/007_note_edit_locks.sql (soft edit locks / presence)
 -- and migrations/008_realtime_library_tables.sql (live wall sync publication)
 -- and migrations/009_team_reactions.sql (team-visible reactions)
--- and migrations/010_library_member_labels.sql (wall author labels).
+-- and migrations/010_library_member_labels.sql (wall author labels)
+-- and migrations/011_admin_taxonomy_mutate.sql through
+-- migrations/016_note_similar_links.sql.
 -- Migration 002 is already included in this file for fresh installs.
 
 -- Stock locations (bay / shelf codes) — before notes so notes.stock_id can FK

@@ -15,9 +15,14 @@
 13. Run `supabase/migrations/009_team_reactions.sql` (team-visible reaction counts; cart stays personal)
 14. Run `supabase/migrations/010_library_member_labels.sql` (author labels on wall cards)
 15. Run `supabase/migrations/011_admin_taxonomy_mutate.sql` (only admins may rename/delete shared labels, types, stock; editors may still create)
-16. (Recommended) **Authentication → Providers → Email**:
+16. Run `supabase/migrations/012_note_photo_source.sql` (photo source on the main image)
+17. Run `supabase/migrations/013_note_activity_at.sql` (wall order timestamp)
+18. Run `supabase/migrations/014_cart_item_added_at.sql` (collection order)
+19. Run `supabase/migrations/015_note_on_part_number.sql` (På delen / number printed on the part)
+20. Run `supabase/migrations/016_note_similar_links.sql` (similar-note links)
+21. (Recommended) **Authentication → Providers → Email**:
    turn **off** “Confirm email” so signup signs you in immediately
-17. Restart `npm run dev`, open the app, **Sign up once** with your email  
+22. Restart `npm run dev`, open the app, **Sign up once** with your email  
    - First account becomes **admin** of the shared library  
    - Later accounts join as **viewers** (browse only) until an admin promotes them to **editor** or **admin**  
    - **Editors** can create notes and change only their own notes/images; **admins** can change any  
