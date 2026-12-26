@@ -1132,6 +1132,9 @@ export default function App({ session }: { session: Session | null }) {
         });
       });
   }, [activeNoteId, activeNote, noteLinks, notes]);
+  const activeNavIndex = activeNoteId
+    ? visibleNotes.findIndex((n) => n.id === activeNoteId)
+    : -1;
   const cartUnitCount = store.cartUnitCount(cartItems);
   const cartQuantities = useMemo(() => {
     const map: Record<string, number> = {};
@@ -3024,6 +3027,21 @@ export default function App({ session }: { session: Session | null }) {
           onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
           onShowAllRelated={showRelatedForPartNumber}
           onShowAllUsedWith={showUsedWithForNote}
+          navIndex={activeNavIndex}
+          navTotal={visibleNotes.length}
+          onNavigatePrev={() => {
+            if (activeNavIndex <= 0) return;
+            openNote(visibleNotes[activeNavIndex - 1].id);
+          }}
+          onNavigateNext={() => {
+            if (
+              activeNavIndex < 0 ||
+              activeNavIndex >= visibleNotes.length - 1
+            ) {
+              return;
+            }
+            openNote(visibleNotes[activeNavIndex + 1].id);
+          }}
           onPartNumberCopied={() => {
             setLastCopiedNoteId(activeNote.id);
             setNotice('Part number copied');

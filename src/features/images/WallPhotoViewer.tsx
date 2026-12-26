@@ -115,6 +115,11 @@ interface WallPhotoViewerProps {
   onShowAllRelated?: (title: string) => void;
   onShowAllUsedWith?: (noteId: string) => void;
   onPartNumberCopied?: (partNumber: string) => void;
+  /** 0-based index in the current wall list; -1 when the note is not in that list. */
+  navIndex?: number;
+  navTotal?: number;
+  onNavigatePrev?: () => void;
+  onNavigateNext?: () => void;
 }
 
 let noteViewTrapGeneration = 0;
@@ -164,6 +169,10 @@ export function WallPhotoViewer({
   onShowAllRelated,
   onShowAllUsedWith,
   onPartNumberCopied,
+  navIndex = -1,
+  navTotal = 0,
+  onNavigatePrev,
+  onNavigateNext,
 }: WallPhotoViewerProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -357,6 +366,21 @@ export function WallPhotoViewer({
     setIndex((current) => (current + delta + images.length) % images.length);
   }
 
+  const canNavigateWall = navIndex >= 0 && navTotal > 1;
+  const canNavigatePrev = canNavigateWall && navIndex > 0 && Boolean(onNavigatePrev);
+  const canNavigateNext =
+    canNavigateWall && navIndex < navTotal - 1 && Boolean(onNavigateNext);
+
+  async function goWall(delta: number) {
+    if (assignFieldRef.current) return;
+    if (delta < 0 && !canNavigatePrev) return;
+    if (delta > 0 && !canNavigateNext) return;
+    if (editingRef.current) await finishEditing();
+    else await persistText();
+    if (delta < 0) onNavigatePrev?.();
+    else onNavigateNext?.();
+  }
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (assignFieldRef.current) return;
@@ -381,6 +405,11 @@ export function WallPhotoViewer({
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable)
       ) {
+        return;
+      }
+      if (event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
+        event.preventDefault();
+        void goWall(event.key === 'ArrowRight' ? 1 : -1);
         return;
       }
       if (event.key === 'ArrowRight') {
@@ -573,6 +602,33 @@ export function WallPhotoViewer({
               ) : null}
             </div>
             <div className={styles.topActions}>
+              {canNavigateWall && (
+                <div className={styles.wallNav} role="group" aria-label="Wall navigation">
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => void goWall(-1)}
+                    disabled={!canNavigatePrev}
+                    aria-label="Previous note"
+                    title="Previous note (Alt+←)"
+                  >
+                    <ChevronLeft size={18} />
+                  </button>
+                  <span className={styles.counter}>
+                    {navIndex + 1} / {navTotal}
+                  </span>
+                  <button
+                    type="button"
+                    className={styles.iconButton}
+                    onClick={() => void goWall(1)}
+                    disabled={!canNavigateNext}
+                    aria-label="Next note"
+                    title="Next note (Alt+→)"
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                </div>
+              )}
               {images.length > 0 && (
                 <span className={styles.counter}>
                   {safeIndex + 1} / {images.length}
