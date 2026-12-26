@@ -73,7 +73,7 @@ When someone opens the note editor:
 ### Implementation sketch
 
 - Table `note_edit_locks` + RPCs (`claim_note_edit_lock`, `heartbeat_note_edit_lock`, `release_note_edit_lock`, `get_note_edit_lock`) in `007_note_edit_locks.sql`.
-- Client: `src/lib/noteEditLock.ts`, `src/lib/useNoteEditLock.ts`; wired from `App.tsx` into `NoteEditor` banner + read-only.
+- Client: `src/lib/noteEditLock.ts`, `src/lib/useNoteEditLock.ts`; wired from `App.tsx` into the open note view banner + read-only.
 - Realtime `postgres_changes` on the lock row; 45s TTL, 15s heartbeat.
 - Network failures **fail open** (solo edit still works); a live foreign lease **fails closed** (view only + Take over).
 
@@ -151,7 +151,7 @@ Rules:
 - `useLiveLibrarySync` coalesces `postgres_changes` → `fetchNotesByIds` / meta list refresh.
 - `mergeRemoteNotesIntoWall` patches local state; preserves signed URLs; drops soft-deletes.
 - `listNotesChangedSince` on tab visible / Realtime re-subscribe (skips first connect).
-- NoteEditor banner: “Updated elsewhere” + Reload (remount) when drafts diverge from a newer server version.
+- Open note view: a save conflict opens the shared conflict dialog, and Reload remounts the view on the server version.
 
 ### Done when
 
