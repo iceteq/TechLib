@@ -1,0 +1,29 @@
+{
+  "stocks": [
+    { "customer": "Apoteket", "startsWith": "APO-", "stock": "3209H" },
+    { "customer": "Apoteket", "endsWith": "-APO", "stock": "3210A" },
+    { "customer": "Apotek Hjärtat", "endsWith": "-APH", "stock": "3210L" },
+    { "customer": "ATG", "endsWith": "-ATG", "stock": "3209A" },
+    { "customer": "ATG", "endsWith": "-ATG-INS", "stock": "3209A" },
+    { "customer": "Axfood", "endsWith": "-AXF", "stock": "3209J" },
+    { "customer": "Axfood", "endsWith": "-INS", "stock": "3210X" },
+    {
+      "customer": "Circle K",
+      "endsWith": "-CIK",
+      "incident": "3209J",
+      "installation": "3210C"
+    },
+    { "customer": "Kicks", "endsWith": "-KIC", "stock": "3210K" },
+    { "customer": "Svenska Spel", "endsWith": "-OMB", "stock": "3209B" },
+    { "customer": "Svenska Spel", "endsWith": "-VEG", "stock": "3209B" },
+    { "customer": "Svenska Spel", "endsWith": "-OMI", "stock": "3209B" },
+    {
+      "customer": "SYB",
+      "startsWith": "SYB",
+      "incident": "3209F",
+      "installation": "3210S"
+    },
+    { "customer": "ASUS", "startsWith": "AS-", "stock": "3209J" },
+    { "customer": "St1", "endsWith": "-St1", "stock": "3209J" }
+  ]
+}

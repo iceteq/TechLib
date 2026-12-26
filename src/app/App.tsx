@@ -34,6 +34,7 @@ import { ImportBurst } from '../features/notes/ImportBurst';
 import { UndoToast } from '../features/notes/UndoToast';
 import { EmptyBinDialog } from '../features/notes/EmptyBinDialog';
 import { SaveConflictDialog } from '../features/notes/SaveConflictDialog';
+import { StockChoiceDialog } from '../features/notes/StockChoiceDialog';
 import type {
   CartItem,
   Label,
@@ -113,6 +114,10 @@ import {
 import { formatLockHolderLabel } from '../lib/noteEditLock';
 import { useNoteEditLock } from '../lib/useNoteEditLock';
 import { isNoteUpdateConflictError } from '../lib/noteUpdateConflict';
+import {
+  findStockLocationByName,
+  guessStockFromPartNumber,
+} from '../lib/stockFromPartNumber';
 import {
   mergeRemoteNotesIntoBin,
   mergeRemoteNotesIntoWall,
@@ -302,6 +307,14 @@ export default function App({ session }: { session: Session | null }) {
     null,
   );
   const [saveConflictBusy, setSaveConflictBusy] = useState(false);
+  const [stockChoice, setStockChoice] = useState<{
+    noteId: string;
+    partNumber: string;
+    customer: string;
+    incident: string;
+    installation: string;
+  } | null>(null);
+  const [stockChoiceBusy, setStockChoiceBusy] = useState(false);
   /** Bumps to remount the open note view after Reload so drafts match server. */
   const [editorEpoch, setEditorEpoch] = useState(0);
   /** Serialize per-note saves so title+description blurs don't false-conflict. */
@@ -374,6 +387,8 @@ export default function App({ session }: { session: Session | null }) {
   const [labels, setLabels] = useState<Label[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteType[]>([]);
   const [stockLocations, setStockLocations] = useState<StockLocation[]>([]);
+  const stockLocationsRef = useRef(stockLocations);
+  stockLocationsRef.current = stockLocations;
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [noteLinks, setNoteLinks] = useState<NoteLink[]>([]);
   const [similarLinks, setSimilarLinks] = useState<NoteLink[]>([]);
@@ -462,6 +477,74 @@ export default function App({ session }: { session: Session | null }) {
     categoryId: filterCategoryId,
     stockId: filterStockId,
   });
+
+  async function ensureStockByName(name: string): Promise<StockLocation | null> {
+    const wanted = name.trim();
+    if (!wanted) return null;
+    const existing = findStockLocationByName(stockLocationsRef.current, wanted);
+    if (existing) return existing;
+    try {
+      const created = await store.createStockLocation(wanted);
+      const next = await store.listStockLocations();
+      stockLocationsRef.current = next;
+      setStockLocations(next);
+      return findStockLocationByName(next, wanted) ?? created;
+    } catch {
+      const next = await store.listStockLocations();
+      stockLocationsRef.current = next;
+      setStockLocations(next);
+      return findStockLocationByName(next, wanted) ?? null;
+    }
+  }
+
+  async function stockIdForPartNumber(
+    title: string,
+    fallbackStockId: string | null,
+  ): Promise<string | null> {
+    const guess = guessStockFromPartNumber(title);
+    if (guess.kind === 'stock') {
+      const location = await ensureStockByName(guess.stock);
+      return location?.id ?? null;
+    }
+    if (guess.kind === 'choice') return fallbackStockId;
+    // Unknown part numbers stay unset. Never guess 3209.
+    return title.trim() ? null : fallbackStockId;
+  }
+
+  async function applyStockNameToNote(noteId: string, stockName: string) {
+    const location = await ensureStockByName(stockName);
+    if (!location) {
+      setNotice('Could not set stock');
+      return;
+    }
+    const current = notesRef.current.find((note) => note.id === noteId);
+    if (!current || current.stockId === location.id) return;
+    const now = Date.now();
+    setNotes((prev) => {
+      const next = prev.map((note) =>
+        note.id === noteId
+          ? { ...note, stockId: location.id, activityAt: now }
+          : note,
+      );
+      return [...next].sort(compareWallNotes);
+    });
+    try {
+      markLocalNoteTouch(noteId);
+      const updated = await store.updateNote(noteId, { stockId: location.id });
+      if (updated) applyNoteToState(updated);
+      else {
+        setNotes((prev) =>
+          prev.map((note) => (note.id === noteId ? current : note)),
+        );
+        setNotice('Could not set stock');
+      }
+    } catch {
+      setNotes((prev) =>
+        prev.map((note) => (note.id === noteId ? current : note)),
+      );
+      setNotice('Could not set stock');
+    }
+  }
 
   function openNote(noteId: string, options?: { asOrigin?: boolean }) {
     const viewerClosed = activeNoteIdRef.current == null;
@@ -1707,11 +1790,16 @@ export default function App({ session }: { session: Session | null }) {
     const meta = createMetaRef.current;
     try {
       for (const draft of drafts) {
+        const stockId = await stockIdForPartNumber(
+          draft.title,
+          meta.stockId ?? null,
+        );
         const note = await store.createNote({
           title: draft.title,
           description: draft.description,
           specialCase: draft.specialCase,
           ...meta,
+          stockId,
           labelIds: [],
         });
         createdIds.push(note.id);
@@ -1883,6 +1971,34 @@ export default function App({ session }: { session: Session | null }) {
     if (!current) return;
     rememberNoteVersion(current);
 
+    let pendingStockChoice: {
+      noteId: string;
+      partNumber: string;
+      customer: string;
+      incident: string;
+      installation: string;
+    } | null = null;
+    if (patch.title !== undefined && patch.stockId === undefined) {
+      const guess = guessStockFromPartNumber(patch.title);
+      if (guess.kind === 'stock') {
+        const location = await ensureStockByName(guess.stock);
+        if (location && location.id !== current.stockId) {
+          patch.stockId = location.id;
+        }
+      } else if (guess.kind === 'choice') {
+        pendingStockChoice = {
+          noteId,
+          partNumber: patch.title.trim() || patch.title,
+          customer: guess.customer,
+          incident: guess.incident,
+          installation: guess.installation,
+        };
+      } else if (patch.title.trim() && current.stockId) {
+        // Unknown part numbers must not keep a guessed or default stock.
+        patch.stockId = null;
+      }
+    }
+
     const undoPatch: NoteFieldPatch = {};
     if (patch.archived !== undefined) undoPatch.archived = patch.archived;
     if (patch.labelIds !== undefined) undoPatch.labelIds = patch.labelIds;
@@ -1960,6 +2076,7 @@ export default function App({ session }: { session: Session | null }) {
           return;
         }
         applyNoteToState(updated);
+        if (pendingStockChoice) setStockChoice(pendingStockChoice);
         if (patch.labelIds) {
           setLabels(await store.listLabels());
         }
@@ -3197,6 +3314,39 @@ export default function App({ session }: { session: Session | null }) {
               setMembership(next);
               void refresh();
             });
+          }}
+        />
+      )}
+
+      {stockChoice && (
+        <StockChoiceDialog
+          partNumber={stockChoice.partNumber}
+          customer={stockChoice.customer}
+          incident={stockChoice.incident}
+          installation={stockChoice.installation}
+          busy={stockChoiceBusy}
+          onIncident={() => {
+            const choice = stockChoice;
+            setStockChoiceBusy(true);
+            void applyStockNameToNote(choice.noteId, choice.incident).finally(
+              () => {
+                setStockChoiceBusy(false);
+                setStockChoice(null);
+              },
+            );
+          }}
+          onInstallation={() => {
+            const choice = stockChoice;
+            setStockChoiceBusy(true);
+            void applyStockNameToNote(choice.noteId, choice.installation).finally(
+              () => {
+                setStockChoiceBusy(false);
+                setStockChoice(null);
+              },
+            );
+          }}
+          onDismiss={() => {
+            if (!stockChoiceBusy) setStockChoice(null);
           }}
         />
       )}
