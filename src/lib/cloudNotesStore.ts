@@ -63,6 +63,7 @@ type NoteRow = {
   owner_id: string;
   created_by: string;
   title: string;
+  on_part_number?: string | null;
   description: string;
   background: string;
   disposition: string;
@@ -131,6 +132,7 @@ function noteFromRow(
     id: row.id,
     createdBy: row.created_by || row.owner_id,
     title: row.title,
+    onPartNumber: row.on_part_number ?? '',
     description: row.description,
     background: row.background as NoteBackground,
     disposition: primaryDispositionFromLines(guidelineLines),
@@ -448,6 +450,7 @@ async function hydrateRows(
       id: row.id,
       createdBy: row.created_by || row.owner_id,
       title: row.title,
+      onPartNumber: row.on_part_number ?? '',
       description: row.description,
       background: row.background as NoteBackground,
       disposition: primaryDispositionFromLines(guidelineLines),
@@ -1195,6 +1198,7 @@ export async function listNotesChangedSince(
 
 export async function createNote(input?: {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   background?: NoteBackground;
   disposition?: NoteDisposition;
@@ -1219,6 +1223,7 @@ export async function createNote(input?: {
       owner_id: ownerId,
       created_by: userId,
       title: input?.title ?? '',
+      on_part_number: input?.onPartNumber ?? '',
       description: input?.description ?? '',
       background: input?.background ?? 'default',
       disposition,
@@ -1248,6 +1253,7 @@ export async function updateNote(
     Pick<
       Note,
       | 'title'
+      | 'onPartNumber'
       | 'description'
       | 'background'
       | 'labelIds'
@@ -1281,6 +1287,7 @@ export async function updateNote(
     updated_at: nowIso,
   };
   if (rest.title !== undefined) update.title = rest.title;
+  if (rest.onPartNumber !== undefined) update.on_part_number = rest.onPartNumber;
   if (rest.description !== undefined) update.description = rest.description;
   if (rest.background !== undefined) update.background = rest.background;
   if (rest.pinned !== undefined) update.pinned = rest.pinned;

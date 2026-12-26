@@ -96,6 +96,7 @@ function normalizeNote(note: Note & { category?: string }): Note {
     id: note.id,
     createdBy: note.createdBy || 'local',
     title: note.title,
+    onPartNumber: note.onPartNumber ?? '',
     description: note.description,
     background: note.background,
     disposition: primaryDispositionFromLines(guidelineLines),
@@ -328,6 +329,7 @@ export async function listNotesChangedSince(
 
 export async function createNote(input?: {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   background?: NoteBackground;
   disposition?: NoteDisposition;
@@ -349,6 +351,7 @@ export async function createNote(input?: {
     id: uid(),
     createdBy: 'local',
     title: input?.title ?? '',
+    onPartNumber: input?.onPartNumber ?? '',
     description: input?.description ?? '',
     background: input?.background ?? 'default',
     disposition: primaryDispositionFromLines(guidelineLines),
@@ -383,6 +386,7 @@ export async function updateNote(
     Pick<
       Note,
       | 'title'
+      | 'onPartNumber'
       | 'description'
       | 'background'
       | 'labelIds'

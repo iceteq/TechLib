@@ -53,9 +53,49 @@
 .identity {
   min-width: 0;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+}
+
+.partRow,
+.onPart {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.35rem 0.6rem;
+  min-width: 0;
+  width: 100%;
+}
+
+.onPart .kicker {
+  width: 100%;
+}
+
+@media (min-width: 801px) {
+  .identity {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: center;
+    column-gap: 0.6rem;
+    row-gap: 0.28rem;
+  }
+
+  .partKicker,
+  .onPart {
+    grid-column: 1 / -1;
+  }
+
+  .partRow {
+    grid-column: 1;
+    width: auto;
+  }
+
+  .barcode {
+    grid-column: 2;
+    grid-row: 2;
+  }
 }
 
 .kicker {
@@ -66,19 +106,33 @@
 }
 
 .partButton,
-.partInput {
+.partInput,
+.onPartButton,
+.onPartInput {
   margin: 0;
   padding: 0;
   border: none;
   background: transparent;
   color: #ffffff;
   font: inherit;
-  font-size: 1.35rem;
-  font-weight: 650;
   letter-spacing: -0.02em;
 }
 
-.partButton {
+.partButton,
+.partInput {
+  font-size: 1.35rem;
+  font-weight: 650;
+}
+
+.onPartButton,
+.onPartInput {
+  font-size: 1.02rem;
+  font-weight: 600;
+  color: rgba(248, 250, 252, 0.92);
+}
+
+.partButton,
+.onPartButton {
   cursor: copy;
 }
 
@@ -86,13 +140,19 @@
   cursor: default;
 }
 
-.partInput {
+.partInput,
+.onPartInput {
   width: min(28rem, 100%);
   padding: 0.2rem 0.45rem;
   border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.14);
   outline: none;
+}
+
+.onPartInput::placeholder {
+  color: rgba(248, 250, 252, 0.45);
+  font-weight: 500;
 }
 
 .copied,
