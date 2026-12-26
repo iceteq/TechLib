@@ -113,8 +113,12 @@ interface WallPhotoViewerProps {
   onRestore?: () => Promise<void>;
   onAddToCart: () => Promise<void>;
   onOpenRelated: (noteId: string) => void;
-  onRemoveRelated?: (noteId: string) => Promise<void>;
+  onRemoveRelated?: (
+    noteId: string,
+    kind: 'similar' | 'usedWith',
+  ) => Promise<void>;
   onAddUsedWith?: (noteId: string) => Promise<void>;
+  onAddSimilar?: (noteId: string) => Promise<void>;
   onPartNumberCopied?: (partNumber: string) => void;
   /** Opened note, same part number, used-with, then the rest of the wall. */
   browseIds?: string[];
@@ -165,6 +169,7 @@ export function WallPhotoViewer({
   onOpenRelated,
   onRemoveRelated,
   onAddUsedWith,
+  onAddSimilar,
   onPartNumberCopied,
   browseIds = [],
 }: WallPhotoViewerProps) {
@@ -212,21 +217,33 @@ export function WallPhotoViewer({
     .filter((item): item is NoteWithUrls => item != null && item.deletedAt == null)
     .sort(byTitle);
   const samePartIdSet = new Set(samePartNotes.map((item) => item.id));
-  const usedWithNotes = relatedNotes
-    .filter((entry) => !entry.auto)
+  const similarNotes = relatedNotes
+    .filter((entry) => entry.kind === 'similar')
     .map((entry) => notesById.get(entry.note.id) ?? entry.note)
     .filter(
       (item) => item.deletedAt == null && !samePartIdSet.has(item.id),
     )
     .sort(byTitle);
+  const similarIdSet = new Set(similarNotes.map((item) => item.id));
+  const usedWithNotes = relatedNotes
+    .filter((entry) => entry.kind === 'usedWith')
+    .map((entry) => notesById.get(entry.note.id) ?? entry.note)
+    .filter(
+      (item) =>
+        item.deletedAt == null &&
+        !samePartIdSet.has(item.id) &&
+        !similarIdSet.has(item.id),
+    )
+    .sort(byTitle);
   const browseIndex = browseIds.indexOf(note.id);
   const canBrowse = browseIds.length > 1;
-  const usedWithExcludeIds = useMemo(() => {
+  const relatedExcludeIds = useMemo(() => {
     const ids = new Set<string>([note.id]);
     for (const item of samePartNotes) ids.add(item.id);
+    for (const item of similarNotes) ids.add(item.id);
     for (const item of usedWithNotes) ids.add(item.id);
     return ids;
-  }, [note.id, samePartNotes, usedWithNotes]);
+  }, [note.id, samePartNotes, similarNotes, usedWithNotes]);
 
   const savedTextRef = useRef({
     title: note.title,
@@ -1055,23 +1072,36 @@ export function WallPhotoViewer({
           )}
 
           {(samePartNotes.length > 0 ||
+            similarNotes.length > 0 ||
             usedWithNotes.length > 0 ||
-            (canEditFields && onAddUsedWith) ||
+            (canEditFields && (onAddUsedWith || onAddSimilar)) ||
             SHOW_ASK) && (
           <div className={styles.below}>
             <RelatedSection
               samePartNotes={samePartNotes}
+              similarNotes={similarNotes}
               usedWithNotes={usedWithNotes}
               noteTypes={noteTypes}
               readOnly={!canEditFields}
               onOpen={(noteId) => void openRelated(noteId)}
               onRemove={canEditFields ? onRemoveRelated : undefined}
+              similarPicker={
+                canEditFields && onAddSimilar ? (
+                  <UsedWithPicker
+                    notes={notes}
+                    noteTypes={noteTypes}
+                    excludeIds={relatedExcludeIds}
+                    onPick={onAddSimilar}
+                    ariaLabel="Add similar part"
+                  />
+                ) : undefined
+              }
               usedWithPicker={
                 canEditFields && onAddUsedWith ? (
                   <UsedWithPicker
                     notes={notes}
                     noteTypes={noteTypes}
-                    excludeIds={usedWithExcludeIds}
+                    excludeIds={relatedExcludeIds}
                     onPick={onAddUsedWith}
                   />
                 ) : undefined

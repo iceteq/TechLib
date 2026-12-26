@@ -70,10 +70,14 @@ interface TechLibDB extends DBSchema {
     key: string;
     value: NoteLink & { id: string };
   };
+  similarLinks: {
+    key: string;
+    value: NoteLink & { id: string };
+  };
 }
 
 const DB_NAME = 'techlib';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 let dbPromise: Promise<IDBPDatabase<TechLibDB>> | null = null;
 const urlCache = new Map<string, string>();
@@ -167,6 +171,12 @@ function getDb() {
         if (oldVersion < 6) {
           if (!db.objectStoreNames.contains('noteLinks')) {
             db.createObjectStore('noteLinks', { keyPath: 'id' });
+          }
+        }
+
+        if (oldVersion < 7) {
+          if (!db.objectStoreNames.contains('similarLinks')) {
+            db.createObjectStore('similarLinks', { keyPath: 'id' });
           }
         }
       },
@@ -539,6 +549,13 @@ export async function deleteNote(id: string): Promise<void> {
   for (const link of links) {
     if (link.noteIdA === id || link.noteIdB === id) {
       await db.delete('noteLinks', link.id);
+    }
+  }
+
+  const similar = await db.getAll('similarLinks');
+  for (const link of similar) {
+    if (link.noteIdA === id || link.noteIdB === id) {
+      await db.delete('similarLinks', link.id);
     }
   }
 
@@ -1064,4 +1081,77 @@ export async function removeNoteLinks(
     await db.delete('noteLinks', linkKey(pair));
   }
   return listNoteLinks();
+}
+
+export async function listSimilarLinks(): Promise<NoteLink[]> {
+  const db = await getDb();
+  const links = await db.getAll('similarLinks');
+  return links
+    .map(({ noteIdA, noteIdB }) => ({ noteIdA, noteIdB }))
+    .sort((a, b) => linkKey(a).localeCompare(linkKey(b)));
+}
+
+/** Link notes as similar pairs. Returns newly created pairs. */
+export async function linkSimilarNotes(
+  noteIds: string[],
+  options?: { mutableNoteIds?: ReadonlySet<string> },
+): Promise<{ links: NoteLink[]; created: NoteLink[] }> {
+  let pairs = pairsForLinkAction(noteIds);
+  const owned = options?.mutableNoteIds;
+  if (owned) {
+    pairs = pairs.filter(
+      (p) => owned.has(p.noteIdA) || owned.has(p.noteIdB),
+    );
+  }
+  if (pairs.length === 0) {
+    return { links: await listSimilarLinks(), created: [] };
+  }
+  const db = await getDb();
+  const created: NoteLink[] = [];
+  for (const pair of pairs) {
+    const id = linkKey(pair);
+    const existing = await db.get('similarLinks', id);
+    if (!existing) {
+      await db.put('similarLinks', { id, ...pair });
+      created.push(pair);
+    }
+  }
+  return { links: await listSimilarLinks(), created };
+}
+
+export async function unlinkSimilarNotes(
+  noteIdA: string,
+  noteIdB: string,
+): Promise<NoteLink[]> {
+  const pair = normalizeLinkPair(noteIdA, noteIdB);
+  if (!pair) return listSimilarLinks();
+  const db = await getDb();
+  await db.delete('similarLinks', linkKey(pair));
+  return listSimilarLinks();
+}
+
+export async function restoreSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  const db = await getDb();
+  for (const raw of pairs) {
+    const pair = normalizeLinkPair(raw.noteIdA, raw.noteIdB);
+    if (!pair) continue;
+    await db.put('similarLinks', { id: linkKey(pair), ...pair });
+  }
+  return listSimilarLinks();
+}
+
+export async function removeSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  const db = await getDb();
+  for (const raw of pairs) {
+    const pair = normalizeLinkPair(raw.noteIdA, raw.noteIdB);
+    if (!pair) continue;
+    await db.delete('similarLinks', linkKey(pair));
+  }
+  return listSimilarLinks();
 }

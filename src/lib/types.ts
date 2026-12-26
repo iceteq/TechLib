@@ -199,7 +199,7 @@ export interface CartItem {
   addedAt: number;
 }
 
-/** Undirected related-note edge. Always stored with noteIdA < noteIdB. */
+/** Undirected note edge. Always stored with noteIdA < noteIdB. Used for used-with and similar links. */
 export interface NoteLink {
   noteIdA: string;
   noteIdB: string;

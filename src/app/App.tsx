@@ -68,7 +68,6 @@ import { noteActivityAt, patchBumpsWallActivity } from '../lib/noteActivity';
 import { buildNoteBrowseOrder } from '../lib/noteBrowseOrder';
 import {
   relatedIdsFromLinks,
-  mergeRelatedIds,
   usedWithCountByNoteId,
 } from '../lib/noteLinks';
 import {
@@ -164,7 +163,9 @@ type UndoAction =
     }
   | { kind: 'cart-clear'; items: CartItem[] }
   | { kind: 'note-link'; pairs: NoteLink[] }
-  | { kind: 'note-unlink'; pairs: NoteLink[] };
+  | { kind: 'note-unlink'; pairs: NoteLink[] }
+  | { kind: 'similar-link'; pairs: NoteLink[] }
+  | { kind: 'similar-unlink'; pairs: NoteLink[] };
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -375,6 +376,7 @@ export default function App({ session }: { session: Session | null }) {
   const [stockLocations, setStockLocations] = useState<StockLocation[]>([]);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [noteLinks, setNoteLinks] = useState<NoteLink[]>([]);
+  const [similarLinks, setSimilarLinks] = useState<NoteLink[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const initialSession = useMemo(() => loadFilterSession(), []);
   const [view, setView] = useState<NotesView>(initialSession.view);
@@ -401,6 +403,8 @@ export default function App({ session }: { session: Session | null }) {
   /** Wall filter: hub note plus its used-with neighbors. */
   const [usedWithHubId, setUsedWithHubId] = useState<string | null>(null);
   const [usedWithHubLabel, setUsedWithHubLabel] = useState<string | null>(null);
+  const [similarHubId, setSimilarHubId] = useState<string | null>(null);
+  const [similarHubLabel, setSimilarHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
   /** Note opened from the wall; browse order stays anchored here. */
@@ -499,6 +503,7 @@ export default function App({ session }: { session: Session | null }) {
       store.listStockLocations(),
       store.listCartItems(),
       store.listNoteLinks(),
+      store.listSimilarLinks(),
       SHOW_REACTIONS ? store.listAllReactions() : Promise.resolve([] as Reaction[]),
     ]);
 
@@ -564,6 +569,7 @@ export default function App({ session }: { session: Session | null }) {
       nextStock,
       nextCart,
       nextLinks,
+      nextSimilarLinks,
       nextReactions,
     ] = await metaPromise;
     setLabels(nextLabels);
@@ -571,6 +577,7 @@ export default function App({ session }: { session: Session | null }) {
     setStockLocations(nextStock);
     setCartItems(nextCart);
     setNoteLinks(nextLinks);
+    setSimilarLinks(nextSimilarLinks);
     setReactions(nextReactions);
   }, []);
 
@@ -617,12 +624,13 @@ export default function App({ session }: { session: Session | null }) {
 
   const refreshLibraryMeta = useCallback(async () => {
     try {
-      const [nextLabels, nextTypes, nextStock, nextLinks, nextReactions] =
+      const [nextLabels, nextTypes, nextStock, nextLinks, nextSimilarLinks, nextReactions] =
         await Promise.all([
           store.listLabels(),
           store.listNoteTypes(),
           store.listStockLocations(),
           store.listNoteLinks(),
+          store.listSimilarLinks(),
           SHOW_REACTIONS
             ? store.listAllReactions()
             : Promise.resolve([] as Reaction[]),
@@ -631,6 +639,7 @@ export default function App({ session }: { session: Session | null }) {
       setNoteTypes(nextTypes);
       setStockLocations(nextStock);
       setNoteLinks(nextLinks);
+      setSimilarLinks(nextSimilarLinks);
       if (SHOW_REACTIONS) setReactions(nextReactions);
     } catch (err) {
       console.error('live meta sync failed', err);
@@ -890,6 +899,7 @@ export default function App({ session }: { session: Session | null }) {
         categoryId: view === 'notes' ? filterCategoryId : null,
         stockId: view === 'notes' ? filterStockId : null,
         noteLinks,
+        similarLinks,
       },
     );
     if (relatedPartKey && view === 'notes') {
@@ -901,6 +911,13 @@ export default function App({ session }: { session: Session | null }) {
       const ids = new Set([
         usedWithHubId,
         ...relatedIdsFromLinks(noteLinks, usedWithHubId),
+      ]);
+      filtered = filtered.filter((n) => ids.has(n.id));
+    }
+    if (similarHubId && view === 'notes') {
+      const ids = new Set([
+        similarHubId,
+        ...relatedIdsFromLinks(similarLinks, similarHubId),
       ]);
       filtered = filtered.filter((n) => ids.has(n.id));
     }
@@ -926,7 +943,9 @@ export default function App({ session }: { session: Session | null }) {
     openedAtById,
     relatedPartKey,
     usedWithHubId,
+    similarHubId,
     noteLinks,
+    similarLinks,
   ]);
 
   useEffect(() => {
@@ -1053,6 +1072,13 @@ export default function App({ session }: { session: Session | null }) {
     return usedWithCountByNoteId(noteLinks, live);
   }, [notes, noteLinks]);
 
+  const similarCounts = useMemo(() => {
+    const live = new Set(
+      notes.filter((n) => n.deletedAt == null).map((n) => n.id),
+    );
+    return usedWithCountByNoteId(similarLinks, live);
+  }, [notes, similarLinks]);
+
   const searchHitReasonByNoteId = useMemo(() => {
     const hasQuery =
       Boolean(wallSearch.search.trim()) || wallSearch.orTerms.length > 0;
@@ -1065,9 +1091,9 @@ export default function App({ session }: { session: Session | null }) {
         note,
         wallSearch.search,
         wallSearch.orTerms,
-        { links: noteLinks, notesById },
+        { links: noteLinks, similarLinks, notesById },
       );
-      if (reason === 'usedWith' || reason === 'mentioned') {
+      if (reason === 'usedWith' || reason === 'similar' || reason === 'mentioned') {
         map[note.id] = reason;
       }
     }
@@ -1077,6 +1103,7 @@ export default function App({ session }: { session: Session | null }) {
     wallSearch.search,
     wallSearch.orTerms,
     noteLinks,
+    similarLinks,
     notes,
     binnedNotes,
     view,
@@ -1119,31 +1146,36 @@ export default function App({ session }: { session: Session | null }) {
   const activeRelatedNotes = useMemo((): RelatedNoteEntry[] => {
     if (!activeNoteId || !activeNote) return [];
     const linkIds = relatedIdsFromLinks(noteLinks, activeNoteId);
+    const similarIds = relatedIdsFromLinks(similarLinks, activeNoteId);
     const partIds = relatedIdsByPartNumber(
       notes,
       activeNoteId,
       activeNote.title,
     );
-    const linkSet = new Set(linkIds);
-    const merged = mergeRelatedIds(linkIds, partIds);
+    const partSet = new Set(partIds);
+    const similarSet = new Set(similarIds);
     const byId = new Map(notes.map((n) => [n.id, n]));
-    return merged
-      .map((id) => {
-        const note = byId.get(id);
-        if (!note || note.deletedAt) return null;
-        return {
-          note,
-          auto: !linkSet.has(id),
-        } satisfies RelatedNoteEntry;
-      })
-      .filter((entry): entry is RelatedNoteEntry => entry != null)
-      .sort((a, b) => {
-        if (a.auto !== b.auto) return a.auto ? -1 : 1;
-        return (a.note.title || '').localeCompare(b.note.title || '', undefined, {
-          sensitivity: 'base',
-        });
+    const entries: RelatedNoteEntry[] = [];
+    const push = (id: string, kind: RelatedNoteEntry['kind']) => {
+      const note = byId.get(id);
+      if (!note || note.deletedAt) return;
+      entries.push({ note, kind });
+    };
+    for (const id of partIds) push(id, 'samePart');
+    for (const id of similarIds) {
+      if (!partSet.has(id)) push(id, 'similar');
+    }
+    for (const id of linkIds) {
+      if (!partSet.has(id) && !similarSet.has(id)) push(id, 'usedWith');
+    }
+    return entries.sort((a, b) => {
+      const rank = { samePart: 0, similar: 1, usedWith: 2 };
+      if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
+      return (a.note.title || '').localeCompare(b.note.title || '', undefined, {
+        sensitivity: 'base',
       });
-  }, [activeNoteId, activeNote, noteLinks, notes]);
+    });
+  }, [activeNoteId, activeNote, noteLinks, similarLinks, notes]);
   const browseIds = useMemo(() => {
     const originId = browseOriginId ?? activeNoteId;
     if (!originId) return [];
@@ -1151,13 +1183,14 @@ export default function App({ session }: { session: Session | null }) {
       originId,
       notes,
       noteLinks,
+      similarLinks,
       wallIds: visibleNotes.map((note) => note.id),
     });
     if (activeNoteId && !ids.includes(activeNoteId)) {
       return [...ids, activeNoteId];
     }
     return ids;
-  }, [activeNoteId, browseOriginId, noteLinks, notes, visibleNotes]);
+  }, [activeNoteId, browseOriginId, noteLinks, similarLinks, notes, visibleNotes]);
   useEffect(() => {
     if (activeNoteId != null) return;
     const originId = browseOriginIdRef.current;
@@ -1320,6 +1353,8 @@ export default function App({ session }: { session: Session | null }) {
     setRelatedPartLabel(null);
     setUsedWithHubId(null);
     setUsedWithHubLabel(null);
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
   }
 
   /** Leave the stock place; unpin unless only clearing temporary “No stock”. */
@@ -1353,7 +1388,8 @@ export default function App({ session }: { session: Session | null }) {
       !search.trim() &&
       orTerms.length === 0 &&
       relatedPartKey == null &&
-      usedWithHubId == null;
+      usedWithHubId == null &&
+      similarHubId == null;
     clearEphemeralFilters();
     if (onlyStock) leaveStock();
   }
@@ -1397,6 +1433,8 @@ export default function App({ session }: { session: Session | null }) {
     setRelatedPartLabel(partNumberLabel(title) || key);
     setUsedWithHubId(null);
     setUsedWithHubLabel(null);
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
     setActiveNoteId(null);
     setSidebarOpen(false);
   }
@@ -1409,6 +1447,20 @@ export default function App({ session }: { session: Session | null }) {
     leaveStock();
     setUsedWithHubId(note.id);
     setUsedWithHubLabel(partNumberLabel(note.title) || 'this part');
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
+    setActiveNoteId(null);
+    setSidebarOpen(false);
+  }
+
+  function showSimilarForNote(noteId: string) {
+    const note = notes.find((n) => n.id === noteId);
+    if (!note) return;
+    setView('notes');
+    clearEphemeralFilters();
+    leaveStock();
+    setSimilarHubId(note.id);
+    setSimilarHubLabel(partNumberLabel(note.title) || 'this part');
     setActiveNoteId(null);
     setSidebarOpen(false);
   }
@@ -1683,6 +1735,14 @@ export default function App({ session }: { session: Session | null }) {
     } else if (action.kind === 'note-unlink') {
       if (action.pairs.length === 0) return;
       setNoteLinks(await store.restoreNoteLinks(action.pairs));
+      return;
+    } else if (action.kind === 'similar-link') {
+      if (action.pairs.length === 0) return;
+      setSimilarLinks(await store.removeSimilarLinks(action.pairs));
+      return;
+    } else if (action.kind === 'similar-unlink') {
+      if (action.pairs.length === 0) return;
+      setSimilarLinks(await store.restoreSimilarLinks(action.pairs));
       return;
     }
     await refresh();
@@ -2258,8 +2318,24 @@ export default function App({ session }: { session: Session | null }) {
     await replaceUndoAction({ kind: 'note-link', pairs: created });
   }
 
-  async function handleRemoveRelated(otherNoteId: string) {
+  async function handleRemoveRelated(
+    otherNoteId: string,
+    kind: 'similar' | 'usedWith',
+  ) {
     if (!canMutateOpenNote || !activeNoteId) return;
+    if (kind === 'similar') {
+      const before = similarLinks.find(
+        (l) =>
+          (l.noteIdA === activeNoteId && l.noteIdB === otherNoteId) ||
+          (l.noteIdB === activeNoteId && l.noteIdA === otherNoteId),
+      );
+      const links = await store.unlinkSimilarNotes(activeNoteId, otherNoteId);
+      setSimilarLinks(links);
+      if (before) {
+        await replaceUndoAction({ kind: 'similar-unlink', pairs: [before] });
+      }
+      return;
+    }
     const before = noteLinks.find(
       (l) =>
         (l.noteIdA === activeNoteId && l.noteIdB === otherNoteId) ||
@@ -2275,6 +2351,25 @@ export default function App({ session }: { session: Session | null }) {
   async function handleAddUsedWith(otherNoteId: string) {
     if (!canMutateOpenNote || !activeNoteId) return;
     await handleLinkNotes([activeNoteId, otherNoteId]);
+  }
+
+  async function handleAddSimilar(otherNoteId: string) {
+    if (!canMutateOpenNote || !activeNoteId) return;
+    const ids = [activeNoteId, otherNoteId];
+    const owned = isAdmin ? undefined : new Set(mutableNoteIdsAmong(ids));
+    if (owned && owned.size === 0) {
+      setNotice('You can only link notes you created');
+      return;
+    }
+    const { links, created } = await store.linkSimilarNotes(ids, {
+      ...(owned ? { mutableNoteIds: owned } : {}),
+    });
+    setSimilarLinks(links);
+    if (created.length === 0) {
+      setNotice('Already marked similar');
+      return;
+    }
+    await replaceUndoAction({ kind: 'similar-link', pairs: created });
   }
 
   async function handleUpdateNotes(
@@ -2648,7 +2743,11 @@ export default function App({ session }: { session: Session | null }) {
                 : `Linked ${undoAction.pairs.length} connections`
               : undoAction.kind === 'note-unlink'
                 ? 'Unlinked notes'
-                : undoAction.message;
+                : undoAction.kind === 'similar-link'
+                  ? 'Marked notes similar'
+                  : undoAction.kind === 'similar-unlink'
+                    ? 'Removed similar link'
+                    : undoAction.message;
 
   const undoToastVisible =
     undoAction != null &&
@@ -2656,7 +2755,10 @@ export default function App({ session }: { session: Session | null }) {
       ? undoAction.before.length > 0
       : undoAction.kind === 'cart-clear'
         ? undoAction.items.length > 0
-        : undoAction.kind === 'note-link' || undoAction.kind === 'note-unlink'
+        : undoAction.kind === 'note-link' ||
+            undoAction.kind === 'note-unlink' ||
+            undoAction.kind === 'similar-link' ||
+            undoAction.kind === 'similar-unlink'
           ? undoAction.pairs.length > 0
           : undoAction.ids.length > 0);
 
@@ -2904,11 +3006,19 @@ export default function App({ session }: { session: Session | null }) {
           onShowRelated={showRelatedForNote}
           usedWithCountByNoteId={usedWithCounts}
           onShowUsedWith={showUsedWithForNote}
+          similarCountByNoteId={similarCounts}
+          onShowSimilar={showSimilarForNote}
           usedWithHubId={usedWithHubId}
           usedWithHubLabel={usedWithHubLabel}
           onClearUsedWith={() => {
             setUsedWithHubId(null);
             setUsedWithHubLabel(null);
+          }}
+          similarHubId={similarHubId}
+          similarHubLabel={similarHubLabel}
+          onClearSimilar={() => {
+            setSimilarHubId(null);
+            setSimilarHubLabel(null);
           }}
           searchHitReasonByNoteId={searchHitReasonByNoteId}
           onPartNumberCopied={(noteId) => {
@@ -3079,6 +3189,7 @@ export default function App({ session }: { session: Session | null }) {
           onOpenRelated={(noteId) => openNote(noteId)}
           onRemoveRelated={!editorReadOnly ? handleRemoveRelated : undefined}
           onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
+          onAddSimilar={!editorReadOnly ? handleAddSimilar : undefined}
           browseIds={browseIds}
           onPartNumberCopied={() => {
             setLastCopiedNoteId(activeNote.id);

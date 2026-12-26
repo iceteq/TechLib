@@ -244,6 +244,9 @@ interface NoteCardProps {
   /** Explicit used-with links (excluding self). Show when > 0. */
   usedWithCount?: number;
   onShowUsedWith?: (noteId: string) => void;
+  /** Explicit similar links (excluding self). Show when > 0. */
+  similarCount?: number;
+  onShowSimilar?: (noteId: string) => void;
   /** Why this card appeared in search results. */
   searchHitReason?: SearchHitReason | null;
   /** After tapping the part number copies it (host shows a toast / marker). */
@@ -306,6 +309,8 @@ export const NoteCard = memo(function NoteCard({
   onShowRelated,
   usedWithCount = 0,
   onShowUsedWith,
+  similarCount = 0,
+  onShowSimilar,
   searchHitReason = null,
   onPartNumberCopied,
   partNumberCopied = false,
@@ -733,6 +738,24 @@ export const NoteCard = memo(function NoteCard({
                 ×{relatedCount}
               </button>
             )}
+            {similarCount > 0 && onShowSimilar && (
+              <button
+                type="button"
+                className={`${styles.relatedBtn} ${styles.usedWithBtn}`}
+                title={`Show ${similarCount} similar ${
+                  similarCount === 1 ? 'note' : 'notes'
+                }`}
+                aria-label={`Similar ${similarCount} ${
+                  similarCount === 1 ? 'note' : 'notes'
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowSimilar(note.id);
+                }}
+              >
+                similar {similarCount}
+              </button>
+            )}
             {usedWithCount > 0 && onShowUsedWith && (
               <button
                 type="button"
@@ -852,6 +875,9 @@ export const NoteCard = memo(function NoteCard({
         </div>
         {searchHitReason === 'usedWith' && (
           <p className={styles.searchReason}>used with</p>
+        )}
+        {searchHitReason === 'similar' && (
+          <p className={styles.searchReason}>similar</p>
         )}
         {searchHitReason === 'mentioned' && (
           <p className={styles.searchReason}>mentioned</p>
