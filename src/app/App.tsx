@@ -2336,13 +2336,17 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   async function handleLinkNotes(noteIds: string[], hubId?: string) {
-    if (!canEdit) return;
+    if (!canEdit) {
+      throw new Error('Could not link that part');
+    }
     const ids = [...new Set(noteIds)].filter(Boolean);
-    if (ids.length < 2) return;
+    if (ids.length < 2) {
+      throw new Error('Could not link that part');
+    }
     const owned = isAdmin ? undefined : new Set(mutableNoteIdsAmong(ids));
     if (owned && owned.size === 0) {
       setNotice('You can only link notes you created');
-      return;
+      throw new Error('You can only link notes you created');
     }
     const { links, created } = await store.linkNotes(ids, {
       ...(owned ? { mutableNoteIds: owned } : {}),
@@ -2387,17 +2391,21 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   async function handleAddUsedWith(otherNoteId: string) {
-    if (!canMutateOpenNote || !activeNoteId) return;
+    if (!canMutateOpenNote || !activeNoteId) {
+      throw new Error('Could not link that part');
+    }
     await handleLinkNotes([activeNoteId, otherNoteId]);
   }
 
   async function handleAddSimilar(otherNoteId: string) {
-    if (!canMutateOpenNote || !activeNoteId) return;
+    if (!canMutateOpenNote || !activeNoteId) {
+      throw new Error('Could not mark that part similar');
+    }
     const ids = [activeNoteId, otherNoteId];
     const owned = isAdmin ? undefined : new Set(mutableNoteIdsAmong(ids));
     if (owned && owned.size === 0) {
       setNotice('You can only link notes you created');
-      return;
+      throw new Error('You can only link notes you created');
     }
     const { links, created } = await store.linkSimilarNotes(ids, {
       ...(owned ? { mutableNoteIds: owned } : {}),
