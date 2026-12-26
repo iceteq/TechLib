@@ -79,15 +79,6 @@
   display: contents;
 }
 
-.partKicker {
-  grid-column: 1;
-  grid-row: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 100%;
-}
-
 .partLine {
   grid-column: 1 / -1;
   grid-row: 2;
@@ -215,8 +206,24 @@
   white-space: nowrap;
 }
 
-.browseCount {
-  display: none;
+.photoCount {
+  position: absolute;
+  left: 50%;
+  bottom: 0.55rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 3.2rem;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(8, 10, 14, 0.62);
+  color: rgba(248, 250, 252, 0.92);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
 }
 
 .iconButton,
@@ -542,30 +549,6 @@
     align-items: stretch;
   }
 
-  .browseCount {
-    position: absolute;
-    left: 50%;
-    bottom: 0.55rem;
-    z-index: 2;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 3.2rem;
-    padding: 0.18rem 0.55rem;
-    border-radius: 999px;
-    background: rgba(8, 10, 14, 0.62);
-    color: rgba(248, 250, 252, 0.92);
-    font-size: 0.78rem;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-    transform: translateX(-50%);
-    pointer-events: none;
-  }
-
-  .browseCounter {
-    display: none;
-  }
-
   .wallNav {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -618,7 +601,7 @@
 
   .top {
     grid-template-columns: minmax(0, 1fr);
-    min-height: 6.3rem;
+    min-height: 0;
   }
 
   .topActions {
@@ -630,20 +613,15 @@
     max-width: none;
   }
 
-  .partKicker {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
   .partLine {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 2;
     flex-wrap: wrap;
   }
 
   .onPart {
     grid-column: 1;
-    grid-row: 4;
+    grid-row: 3;
   }
 
   .partButton,
