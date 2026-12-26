@@ -23,7 +23,7 @@ Related product context: shared workspace roles live in `supabase/migrations/001
 | Client data | Full `refresh()` on login; then local React state |
 | Live sync | Realtime wall patches + focus/reconnect incremental sync (Phase 3) |
 | Saves | Partial column updates; title/description on blur; **versioned** editor saves (Phase 2) |
-| Same-note awareness | Soft edit locks (Phase 1) + conflict dialog on stale save (Phase 2) |
+| Same-note awareness | Soft edit locks while a note is in **Edit** (Phase 1) + conflict dialog on stale save (Phase 2). Opening a note to read does not take the lease. |
 | Author on cards | Short label from `createdBy` (“you” / email local-part); `SHOW_NOTE_AUTHOR` |
 
 **Who can collide on one note today?** Two admins, or an admin + the note’s author. Editors cannot edit each other’s notes (UI + RLS).
@@ -34,7 +34,7 @@ What the floor team should *feel* while sharing TechLib:
 
 | Feature | Status | Notes |
 |---|---|---|
-| Soft lock / “Editing: name” | Shipped (Phase 1) | Deploy `007_note_edit_locks.sql` |
+| Soft lock / “Editing: name” | Shipped (Phase 1) | Claim on **Edit**, release on **Done**. Reading only observes. Deploy `007_note_edit_locks.sql` |
 | Stale-save conflict dialog | Shipped (Phase 2) | Reload / Keep mine |
 | Live wall updates | Shipped (Phase 3) | Deploy `008_realtime_library_tables.sql` |
 | Team reaction counts | Shipped (Phase 4), **UI off** | `SHOW_REACTIONS = false`; deploy `009` |
@@ -56,7 +56,7 @@ Flip flags in `src/lib/config.ts`. SQL steps are listed in `supabase/README.md`.
 
 ---
 
-## Phase 1 — Soft lock / presence on open
+## Phase 1 — Soft lock / presence on Edit
 
 **Status:** Implemented (pending deploy of `007_note_edit_locks.sql`)
 
@@ -64,22 +64,26 @@ Flip flags in `src/lib/config.ts`. SQL steps are listed in `supabase/README.md`.
 
 ### Intent
 
-When someone opens the note editor:
+When someone presses **Edit** on an open note (a blank new note starts in Edit):
 
 1. Claim a short-lived lease: `note_id`, `user_id`, `expires_at` (≈ 30–60s).
-2. Heartbeat while the editor stays open; release on close / unload.
-3. Others see who is editing and open **read-only**, or confirm to take over.
+2. Heartbeat while Edit stays active; release on **Done**, close, or unload.
+3. Others can still open the note to read. They see who is editing, and Edit / Take over stay gated until the lease is free.
+4. Shared mutations (fields, photos, pin, archive, color, bin, related links) require Edit, so a reader does not hold or collide on the note.
+
+Reading observes the lock and does not claim it. If the lock is lost mid-edit, the local draft stays on screen until Take over or an explicit discard.
 
 ### Implementation sketch
 
 - Table `note_edit_locks` + RPCs (`claim_note_edit_lock`, `heartbeat_note_edit_lock`, `release_note_edit_lock`, `get_note_edit_lock`) in `007_note_edit_locks.sql`.
-- Client: `src/lib/noteEditLock.ts`, `src/lib/useNoteEditLock.ts`; wired from `App.tsx` into the open note view banner + read-only.
+- Client: `src/lib/noteEditLock.ts`, `src/lib/useNoteEditLock.ts`; wired from `App.tsx` into the open note view banner + read-only. `wantLock` follows the viewer’s Edit mode.
 - Realtime `postgres_changes` on the lock row; 45s TTL, 15s heartbeat.
 - Network failures **fail open** (solo edit still works); a live foreign lease **fails closed** (view only + Take over).
 
 ### Done when
 
-- [x] Opening a note advertises presence/lease to other clients
+- [x] Entering Edit advertises presence/lease to other clients
+- [x] Opening a note to read does not take the lease
 - [x] Second opener sees who holds the note and cannot silently overwrite
 - [x] Lease expires if the holder crashes or leaves the tab
 - [x] No meaningful slowdown opening notes when alone
@@ -257,6 +261,7 @@ Record shipped work here so later phases know what already landed.
 | 2026-10-24 | UX | Author labels on wall cards (`SHOW_NOTE_AUTHOR` + `010_library_member_labels`) | merged to main |
 | 2026-10-24 | UX | Remote-change wall pulse (`SHOW_REMOTE_WALL_PULSE`) | merged to main |
 | 2026-10-24 | UX | Online presence strip (`SHOW_ONLINE_PRESENCE` + Realtime Presence) | (this branch) |
+| 2026-12-26 | 1 | Soft lock follows Edit/Done; reading observes only; lost-lock drafts stay until Take over or discard | this branch |
 
 <!--
 Example row after a phase ships:
