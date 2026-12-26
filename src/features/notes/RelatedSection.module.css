@@ -108,7 +108,7 @@
 .item {
   position: relative;
   flex: 0 0 auto;
-  width: 11.5rem;
+  width: 13.25rem;
 }
 
 .open {
@@ -127,7 +127,7 @@
   color: inherit;
 }
 
-.open:hover .title {
+.open:hover .kind {
   color: var(--accent);
 }
 
@@ -156,18 +156,21 @@
   padding: 0 0.1rem;
 }
 
-.title {
-  font-size: 0.82rem;
-  font-weight: 600;
-  line-height: 1.25;
+.kind {
+  font-size: 0.95rem;
+  font-weight: 650;
+  line-height: 1.2;
+  color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   transition: color var(--transition);
 }
 
-.type {
-  font-size: 0.7rem;
+.title {
+  font-size: 0.68rem;
+  font-weight: 500;
+  line-height: 1.25;
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
