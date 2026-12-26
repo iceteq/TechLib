@@ -10,6 +10,7 @@ interface UsedWithPickerProps {
   noteTypes: NoteType[];
   excludeIds: ReadonlySet<string>;
   onPick: (noteId: string) => void | Promise<void>;
+  ariaLabel?: string;
 }
 
 export function UsedWithPicker({
@@ -17,6 +18,7 @@ export function UsedWithPicker({
   noteTypes,
   excludeIds,
   onPick,
+  ariaLabel = 'Add used with part',
 }: UsedWithPickerProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
@@ -101,7 +103,7 @@ export function UsedWithPicker({
             }
           }}
           placeholder="Add part number"
-          aria-label="Add used with part"
+          aria-label={ariaLabel}
           aria-expanded={showMenu}
           aria-autocomplete="list"
           disabled={busy}

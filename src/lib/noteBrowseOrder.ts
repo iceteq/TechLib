@@ -22,16 +22,17 @@ function orderByWallThenTitle(
 
 /**
  * Browse order for the note opened from the wall:
- * the opened note, other notes with the same part number, used-with notes,
- * then the remaining notes currently on the wall.
+ * the opened note, other notes with the same part number, similar notes,
+ * used-with notes, then the remaining notes currently on the wall.
  */
 export function buildNoteBrowseOrder(args: {
   originId: string;
   notes: NoteWithUrls[];
   noteLinks: NoteLink[];
+  similarLinks?: NoteLink[];
   wallIds: string[];
 }): string[] {
-  const { originId, notes, noteLinks, wallIds } = args;
+  const { originId, notes, noteLinks, similarLinks = [], wallIds } = args;
   const notesById = new Map(
     notes
       .filter((note) => note.deletedAt == null)
@@ -46,15 +47,27 @@ export function buildNoteBrowseOrder(args: {
     notesById,
   );
   const samePartSet = new Set(samePart);
-  const usedWith = orderByWallThenTitle(
-    relatedIdsFromLinks(noteLinks, originId).filter(
+  const similar = orderByWallThenTitle(
+    relatedIdsFromLinks(similarLinks, originId).filter(
       (id) => id !== originId && !samePartSet.has(id) && notesById.has(id),
     ),
     wallIds,
     notesById,
   );
+  const similarSet = new Set(similar);
+  const usedWith = orderByWallThenTitle(
+    relatedIdsFromLinks(noteLinks, originId).filter(
+      (id) =>
+        id !== originId &&
+        !samePartSet.has(id) &&
+        !similarSet.has(id) &&
+        notesById.has(id),
+    ),
+    wallIds,
+    notesById,
+  );
 
-  const seen = new Set<string>([originId, ...samePart, ...usedWith]);
+  const seen = new Set<string>([originId, ...samePart, ...similar, ...usedWith]);
   const wallRest: string[] = [];
   const originWallIndex = wallIds.indexOf(originId);
   if (originWallIndex >= 0) {
@@ -72,5 +85,5 @@ export function buildNoteBrowseOrder(args: {
     }
   }
 
-  return [originId, ...samePart, ...usedWith, ...wallRest];
+  return [originId, ...samePart, ...similar, ...usedWith, ...wallRest];
 }

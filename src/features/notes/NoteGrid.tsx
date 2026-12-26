@@ -191,10 +191,17 @@ interface NoteGridProps {
   /** Used-with neighbor count by note id. */
   usedWithCountByNoteId?: Record<string, number>;
   onShowUsedWith?: (noteId: string) => void;
+  /** Similar neighbor count by note id. */
+  similarCountByNoteId?: Record<string, number>;
+  onShowSimilar?: (noteId: string) => void;
   /** Wall filter: show this note and its used-with neighbors. */
   usedWithHubId?: string | null;
   usedWithHubLabel?: string | null;
   onClearUsedWith?: () => void;
+  /** Wall filter: show this note and its similar neighbors. */
+  similarHubId?: string | null;
+  similarHubLabel?: string | null;
+  onClearSimilar?: () => void;
   /** Search hit reason by note id. */
   searchHitReasonByNoteId?: Record<string, SearchHitReason>;
   /** Toast / marker host: part number was copied from a wall card title. */
@@ -279,9 +286,14 @@ export function NoteGrid({
   onShowRelated,
   usedWithCountByNoteId = {},
   onShowUsedWith,
+  similarCountByNoteId = {},
+  onShowSimilar,
   usedWithHubId = null,
   usedWithHubLabel = null,
   onClearUsedWith,
+  similarHubId = null,
+  similarHubLabel = null,
+  onClearSimilar,
   searchHitReasonByNoteId = {},
   onPartNumberCopied,
   lastCopiedNoteId = null,
@@ -663,7 +675,7 @@ export function NoteGrid({
       filterCategoryId ||
       filterStockId ||
       hasSearch ||
-      relatedPartKey || usedWithHubId,
+      relatedPartKey || usedWithHubId || similarHubId,
   );
   /** Stock (or type) as a place — heading names it instead of “Filtered notes”. */
   const inStockPlace = Boolean(stockText);
@@ -681,6 +693,10 @@ export function NoteGrid({
     heading = relatedPartLabel
       ? `Same part # · ${relatedPartLabel}`
       : 'Same part number';
+  } else if (similarHubId) {
+    heading = similarHubLabel
+      ? `Similar · ${similarHubLabel}`
+      : 'Similar';
   } else if (usedWithHubId) {
     heading = usedWithHubLabel
       ? `Used with · ${usedWithHubLabel}`
@@ -863,6 +879,17 @@ export function NoteGrid({
               <X size={14} />
             </button>
           )}
+          {similarHubId && onClearSimilar && (
+            <button
+              type="button"
+              className={`${styles.chip} ${styles.chipMeta}`}
+              onClick={onClearSimilar}
+              title="Clear similar filter"
+            >
+              Similar: {similarHubLabel || 'linked notes'}
+              <X size={14} />
+            </button>
+          )}
           {usedWithHubId && onClearUsedWith && (
             <button
               type="button"
@@ -950,6 +977,7 @@ export function NoteGrid({
                 !hasSearch &&
                 !relatedPartKey &&
                 !usedWithHubId &&
+                !similarHubId &&
                 !statusText &&
                 !typeText &&
                 filterLabels.length === 0
@@ -961,6 +989,7 @@ export function NoteGrid({
               !hasSearch &&
               !relatedPartKey &&
               !usedWithHubId &&
+              !similarHubId &&
               !statusText &&
               !typeText &&
               filterLabels.length === 0
@@ -1098,6 +1127,8 @@ export function NoteGrid({
                       onShowRelated={onShowRelated}
                       usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
                       onShowUsedWith={onShowUsedWith}
+                      similarCount={similarCountByNoteId[note.id] ?? 0}
+                      onShowSimilar={onShowSimilar}
                       searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
                       onPartNumberCopied={onPartNumberCopied}
                       partNumberCopied={lastCopiedNoteId === note.id}
@@ -1226,6 +1257,8 @@ export function NoteGrid({
               onShowRelated={onShowRelated}
               usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
               onShowUsedWith={onShowUsedWith}
+              similarCount={similarCountByNoteId[note.id] ?? 0}
+              onShowSimilar={onShowSimilar}
               searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
               onPartNumberCopied={onPartNumberCopied}
               partNumberCopied={lastCopiedNoteId === note.id}

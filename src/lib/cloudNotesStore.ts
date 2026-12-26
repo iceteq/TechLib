@@ -2018,5 +2018,101 @@ export async function removeNoteLinks(
   return listNoteLinks();
 }
 
+export async function listSimilarLinks(): Promise<NoteLink[]> {
+  await requireUserId();
+  const { data, error } = await getSupabase()
+    .from('note_similar_links')
+    .select('note_id_a, note_id_b');
+  throwIf(error);
+  return ((data ?? []) as NoteLinkRow[])
+    .map((row) => ({ noteIdA: row.note_id_a, noteIdB: row.note_id_b }))
+    .sort((a, b) => linkKey(a).localeCompare(linkKey(b)));
+}
+
+export async function linkSimilarNotes(
+  noteIds: string[],
+  options?: { mutableNoteIds?: ReadonlySet<string> },
+): Promise<{ links: NoteLink[]; created: NoteLink[] }> {
+  let pairs = pairsForLinkAction(noteIds);
+  const owned = options?.mutableNoteIds;
+  if (owned) {
+    pairs = pairs.filter(
+      (p) => owned.has(p.noteIdA) || owned.has(p.noteIdB),
+    );
+  }
+  if (pairs.length === 0) {
+    return { links: await listSimilarLinks(), created: [] };
+  }
+  await requireUserId();
+  const existing = await listSimilarLinks();
+  const existingKeys = new Set(existing.map(linkKey));
+  const created = pairs.filter((p) => !existingKeys.has(linkKey(p)));
+  if (created.length > 0) {
+    const { error } = await getSupabase().from('note_similar_links').upsert(
+      created.map((p) => ({
+        note_id_a: p.noteIdA,
+        note_id_b: p.noteIdB,
+      })),
+      { onConflict: 'note_id_a,note_id_b', ignoreDuplicates: true },
+    );
+    throwIf(error);
+  }
+  return { links: await listSimilarLinks(), created };
+}
+
+export async function unlinkSimilarNotes(
+  noteIdA: string,
+  noteIdB: string,
+): Promise<NoteLink[]> {
+  const pair = normalizeLinkPair(noteIdA, noteIdB);
+  if (!pair) return listSimilarLinks();
+  await requireUserId();
+  const { error } = await getSupabase()
+    .from('note_similar_links')
+    .delete()
+    .eq('note_id_a', pair.noteIdA)
+    .eq('note_id_b', pair.noteIdB);
+  throwIf(error);
+  return listSimilarLinks();
+}
+
+export async function restoreSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  await requireUserId();
+  const normalized = pairs
+    .map((p) => normalizeLinkPair(p.noteIdA, p.noteIdB))
+    .filter((p): p is NoteLink => Boolean(p));
+  if (normalized.length === 0) return listSimilarLinks();
+  const { error } = await getSupabase().from('note_similar_links').upsert(
+    normalized.map((p) => ({
+      note_id_a: p.noteIdA,
+      note_id_b: p.noteIdB,
+    })),
+    { onConflict: 'note_id_a,note_id_b', ignoreDuplicates: true },
+  );
+  throwIf(error);
+  return listSimilarLinks();
+}
+
+export async function removeSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  await requireUserId();
+  for (const raw of pairs) {
+    const pair = normalizeLinkPair(raw.noteIdA, raw.noteIdB);
+    if (!pair) continue;
+    const { error } = await getSupabase()
+      .from('note_similar_links')
+      .delete()
+      .eq('note_id_a', pair.noteIdA)
+      .eq('note_id_b', pair.noteIdB);
+    throwIf(error);
+  }
+  return listSimilarLinks();
+}
+
 // silence unused iso helper if tree-shaken awkwardly
 void iso;

@@ -136,6 +136,11 @@ export function useLiveLibrarySync(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'note_links' },
         () => queueMeta(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'note_similar_links' },
+        () => queueMeta(),
       );
 
     if (SHOW_REACTIONS) {

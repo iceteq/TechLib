@@ -126,3 +126,18 @@ export const restoreNoteLinks = (
 export const removeNoteLinks = (
   ...args: Parameters<typeof local.removeNoteLinks>
 ) => api().removeNoteLinks(...args);
+export const listSimilarLinks = (
+  ...args: Parameters<typeof local.listSimilarLinks>
+) => api().listSimilarLinks(...args);
+export const linkSimilarNotes = (
+  ...args: Parameters<typeof local.linkSimilarNotes>
+) => api().linkSimilarNotes(...args);
+export const unlinkSimilarNotes = (
+  ...args: Parameters<typeof local.unlinkSimilarNotes>
+) => api().unlinkSimilarNotes(...args);
+export const restoreSimilarLinks = (
+  ...args: Parameters<typeof local.restoreSimilarLinks>
+) => api().restoreSimilarLinks(...args);
+export const removeSimilarLinks = (
+  ...args: Parameters<typeof local.removeSimilarLinks>
+) => api().removeSimilarLinks(...args);
