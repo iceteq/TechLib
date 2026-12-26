@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -32,8 +39,10 @@ import {
 import { childNoteTypes, rootNoteTypes } from '../../lib/noteTypes';
 import { dataTransferImageFiles } from '../../lib/imageFiles';
 import {
+  gridTrackCount,
   groupWallNotes,
   WALL_GROUP_PREVIEW_LIMIT,
+  wallGroupPreviewCount,
 } from '../../lib/groupWallNotes';
 import { resolveWallGroupBy, type WallGroupBy } from '../../lib/viewPrefs';
 import { SHOW_GUIDELINES } from '../../lib/config';
@@ -327,6 +336,11 @@ export function NoteGrid({
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set(),
   );
+  /** Collapsed groups show a full row, and at least the minimum preview count. */
+  const [groupPreviewCount, setGroupPreviewCount] = useState(
+    WALL_GROUP_PREVIEW_LIMIT,
+  );
+  const groupsRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -759,6 +773,27 @@ export function NoteGrid({
       return next;
     });
   }, []);
+
+  useLayoutEffect(() => {
+    const root = groupsRef.current;
+    if (!root) return;
+
+    const measure = () => {
+      const grid = root.querySelector<HTMLElement>('[data-wall-grid]');
+      if (!grid) return;
+      const tracks = gridTrackCount(
+        getComputedStyle(grid).gridTemplateColumns,
+      );
+      if (tracks < 1) return;
+      const next = wallGroupPreviewCount(tracks);
+      setGroupPreviewCount((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [showGroupHeaders, wallGroups.length]);
   /** First couple of rows — eager thumb load (near-viewport for the rest). */
   const priorityImageIds = useMemo(() => {
     const ids = new Set<string>();
@@ -1017,13 +1052,13 @@ export function NoteGrid({
           )}
         </div>
       ) : showGroupHeaders ? (
-        <div className={styles.groups}>
+        <div className={styles.groups} ref={groupsRef}>
           {wallGroups.map((group) => {
-            const overflow = group.notes.length - WALL_GROUP_PREVIEW_LIMIT;
+            const overflow = group.notes.length - groupPreviewCount;
             const expanded = expandedGroupIds.has(group.id);
             const truncated = overflow > 0 && !expanded;
             const visibleNotes = truncated
-              ? group.notes.slice(0, WALL_GROUP_PREVIEW_LIMIT)
+              ? group.notes.slice(0, groupPreviewCount)
               : group.notes;
             return (
               <section
@@ -1043,6 +1078,7 @@ export function NoteGrid({
                 <div
                   id={`wall-group-grid-${group.id}`}
                   className={styles.grid}
+                  data-wall-grid=""
                 >
                   {visibleNotes.map((note) => (
                     <NoteCard
