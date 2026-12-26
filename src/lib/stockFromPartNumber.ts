@@ -76,7 +76,10 @@ function partNumberMatches(partNumber: string, rule: ParsedStockRule): boolean {
   return partNumber.endsWith(rule.value);
 }
 
-/** Guess stock from a part number using the longest matching prefix or suffix. */
+/**
+ * Guess stock from a part number using the longest matching prefix or suffix.
+ * Unknown part numbers return `none` — there is no default stock fallback.
+ */
 export function guessStockFromPartNumber(
   partNumber: string | null | undefined,
 ): StockGuess {

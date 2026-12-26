@@ -502,9 +502,13 @@ export default function App({ session }: { session: Session | null }) {
     fallbackStockId: string | null,
   ): Promise<string | null> {
     const guess = guessStockFromPartNumber(title);
-    if (guess.kind !== 'stock') return fallbackStockId;
-    const location = await ensureStockByName(guess.stock);
-    return location?.id ?? fallbackStockId;
+    if (guess.kind === 'stock') {
+      const location = await ensureStockByName(guess.stock);
+      return location?.id ?? null;
+    }
+    if (guess.kind === 'choice') return fallbackStockId;
+    // Unknown part numbers stay unset. Never guess 3209.
+    return title.trim() ? null : fallbackStockId;
   }
 
   async function applyStockNameToNote(noteId: string, stockName: string) {
@@ -1989,6 +1993,9 @@ export default function App({ session }: { session: Session | null }) {
           incident: guess.incident,
           installation: guess.installation,
         };
+      } else if (patch.title.trim() && current.stockId) {
+        // Unknown part numbers must not keep a guessed or default stock.
+        patch.stockId = null;
       }
     }
 
