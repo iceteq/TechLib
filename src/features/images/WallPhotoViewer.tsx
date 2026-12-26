@@ -1007,6 +1007,10 @@ export function WallPhotoViewer({
             </div>
           )}
 
+          {(samePartNotes.length > 0 ||
+            usedWithNotes.length > 0 ||
+            (canEditFields && onAddUsedWith) ||
+            SHOW_ASK) && (
           <div className={styles.below}>
             <RelatedSection
               samePartNotes={samePartNotes}
@@ -1039,6 +1043,7 @@ export function WallPhotoViewer({
               />
             )}
           </div>
+          )}
         </div>
         {canBrowse && (
           <button
