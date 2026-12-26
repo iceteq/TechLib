@@ -19,8 +19,9 @@ export type UseNoteEditLockResult = {
   /** Claim still in flight for this note. */
   claiming: boolean;
   /**
-   * True until the first claim/get settles for the open note.
-   * Treat as read-only so the editor does not flash editable then lock.
+   * True until the first claim/get settles for the open note, or while an
+   * edit-mode claim is still in flight. Treat as read-only so the editor
+   * does not flash editable then lock.
    */
   checking: boolean;
   /** Claim/network failed — editing allowed (fail open). */
@@ -40,12 +41,15 @@ const EMPTY: NoteEditLockState = {
 /**
  * Soft edit lease for the open note.
  * - `canClaim`: user may mutate this note (editor/admin authorship rules).
+ * - `wantLock`: the open note is in Edit mode, so this client should hold the lease.
+ * - Reading observes the lock without claiming it.
  * - Fail open on network errors so solo editing is never blocked.
  * - Fail closed when another member holds a live lease.
  */
 export function useNoteEditLock(
   noteId: string | null,
   canClaim: boolean,
+  wantLock = false,
 ): UseNoteEditLockResult {
   const cloud = isCloudConfigured();
   const [lock, setLock] = useState<NoteEditLockState | null>(null);
@@ -54,6 +58,10 @@ export function useNoteEditLock(
   const heldNoteRef = useRef<string | null>(null);
   const noteIdRef = useRef(noteId);
   noteIdRef.current = noteId;
+  const wantLockRef = useRef(wantLock);
+  wantLockRef.current = wantLock;
+  const canClaimRef = useRef(canClaim);
+  canClaimRef.current = canClaim;
 
   const apply = useCallback((next: NoteEditLockState) => {
     setLock(next);
@@ -72,6 +80,14 @@ export function useNoteEditLock(
       // ignore refresh errors
     }
   }, [apply, cloud, noteId]);
+
+  const releaseHeld = useCallback((id: string) => {
+    if (heldNoteRef.current !== id) return;
+    heldNoteRef.current = null;
+    void releaseNoteEditLock(id).catch(() => {
+      releaseNoteEditLockBeacon(id);
+    });
+  }, []);
 
   const takeOver = useCallback(async (): Promise<NoteEditLockState | null> => {
     if (!cloud || !noteId || !canClaim) return null;
@@ -93,7 +109,7 @@ export function useNoteEditLock(
     }
   }, [apply, canClaim, cloud, noteId]);
 
-  // Claim / observe when the open note changes.
+  // Observe the open note. Claim only while this client is in Edit mode.
   useEffect(() => {
     if (!cloud || !noteId) {
       setLock(null);
@@ -105,16 +121,16 @@ export function useNoteEditLock(
     let cancelled = false;
     setClaiming(true);
     setClaimFailed(false);
-    setLock(null);
 
     void (async () => {
       try {
-        if (canClaim) {
+        if (canClaim && wantLock) {
           const next = await claimNoteEditLock(noteId, false);
           if (cancelled || noteIdRef.current !== noteId) return;
           apply(next);
           if (next.mine) heldNoteRef.current = noteId;
         } else {
+          if (heldNoteRef.current === noteId) releaseHeld(noteId);
           const next = await getNoteEditLock(noteId);
           if (cancelled || noteIdRef.current !== noteId) return;
           apply(next);
@@ -132,19 +148,22 @@ export function useNoteEditLock(
 
     return () => {
       cancelled = true;
-      const held = heldNoteRef.current;
-      if (held === noteId) {
-        heldNoteRef.current = null;
-        void releaseNoteEditLock(noteId).catch(() => {
-          releaseNoteEditLockBeacon(noteId);
-        });
-      }
     };
-  }, [apply, canClaim, cloud, noteId]);
+  }, [apply, canClaim, cloud, noteId, releaseHeld, wantLock]);
 
-  // If a foreign lease expires/releases while we still have the note open, claim it.
+  // Release when the note closes or the viewer unmounts.
   useEffect(() => {
-    if (!cloud || !noteId || !canClaim || claiming || claimFailed) return;
+    if (!cloud || !noteId) return;
+    return () => {
+      releaseHeld(noteId);
+    };
+  }, [cloud, noteId, releaseHeld]);
+
+  // If a foreign lease expires/releases while we are editing, claim it.
+  useEffect(() => {
+    if (!cloud || !noteId || !canClaim || !wantLock || claiming || claimFailed) {
+      return;
+    }
     if (!lock || lock.held || lock.mine) return;
 
     let cancelled = false;
@@ -161,7 +180,16 @@ export function useNoteEditLock(
     return () => {
       cancelled = true;
     };
-  }, [apply, canClaim, claimFailed, claiming, cloud, lock, noteId]);
+  }, [
+    apply,
+    canClaim,
+    claimFailed,
+    claiming,
+    cloud,
+    lock,
+    noteId,
+    wantLock,
+  ]);
 
   // Heartbeat while we hold the lease.
   useEffect(() => {
@@ -195,8 +223,7 @@ export function useNoteEditLock(
     };
     const onVisibility = () => {
       if (document.visibilityState !== 'visible') return;
-      if (!canClaim || noteIdRef.current !== noteId) return;
-      // Refresh / re-claim after returning to the tab.
+      if (noteIdRef.current !== noteId) return;
       void (async () => {
         try {
           if (heldNoteRef.current === noteId) {
@@ -205,6 +232,10 @@ export function useNoteEditLock(
             apply(next);
             if (!next.mine) {
               heldNoteRef.current = null;
+              if (!canClaimRef.current || !wantLockRef.current) {
+                await refresh();
+                return;
+              }
               const claimed = await claimNoteEditLock(noteId, false);
               if (noteIdRef.current !== noteId) return;
               apply(claimed);
@@ -225,7 +256,7 @@ export function useNoteEditLock(
       window.removeEventListener('pagehide', onPageHide);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [apply, canClaim, cloud, noteId, refresh]);
+  }, [apply, cloud, noteId, refresh]);
 
   // Live updates when another client steals / releases the lock.
   useEffect(() => {
@@ -256,9 +287,14 @@ export function useNoteEditLock(
     lock?.held && !lock.mine && lock.userId && !claimFailed,
   );
   const holding = Boolean(lock?.mine);
-  // Until claim/get settles (lock still null), treat as checking — including
-  // the first render before the effect runs — so the editor stays read-only.
-  const checking = Boolean(cloud && noteId && !claimFailed && lock === null);
+  // Until the first observe/claim settles, treat as checking. While entering
+  // Edit, keep checking until we hold the lease or the claim fails open.
+  const checking = Boolean(
+    cloud &&
+      noteId &&
+      !claimFailed &&
+      (lock === null || (wantLock && claiming && !holding)),
+  );
 
   return {
     blockedByOther,

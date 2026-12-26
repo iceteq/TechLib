@@ -97,7 +97,10 @@ interface WallPhotoViewerProps {
   editLockUncertain?: boolean;
   canTakeOverEditLock?: boolean;
   takeOverBusy?: boolean;
-  onTakeOverEditLock?: () => void;
+  onTakeOverEditLock?: () => void | Promise<boolean | void>;
+  /** Open already in Edit, e.g. after taking over a lock. */
+  startInEdit?: boolean;
+  onEditingChange?: (editing: boolean) => void;
   onClose: (draft: {
     title: string;
     onPartNumber: string;
@@ -162,6 +165,8 @@ export function WallPhotoViewer({
   canTakeOverEditLock = false,
   takeOverBusy = false,
   onTakeOverEditLock,
+  startInEdit = false,
+  onEditingChange,
   onClose,
   onSave,
   onCreateLabel,
@@ -193,8 +198,9 @@ export function WallPhotoViewer({
   const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const [index, setIndex] = useState(0);
   const [editing, setEditing] = useState(
-    () => canEdit && !previewing && isBlankDraft(note),
+    () => canEdit && !previewing && (startInEdit || isBlankDraft(note)),
   );
+  const [leavePrompt, setLeavePrompt] = useState<'done' | 'close' | null>(null);
   const [title, setTitle] = useState(note.title);
   const [onPartNumber, setOnPartNumber] = useState(note.onPartNumber ?? '');
   const [description, setDescription] = useState(note.description);
@@ -208,6 +214,10 @@ export function WallPhotoViewer({
 
   const canMutateNow = canEdit && !readOnly && !editLockChecking;
   const canEditFields = canMutateNow && editing;
+  const canEnterEdit =
+    canEdit && !previewing && !editLockHolder && !editLockChecking;
+  const onEditingChangeRef = useRef(onEditingChange);
+  onEditingChangeRef.current = onEditingChange;
   const images = note.images;
   const safeIndex = images.length === 0 ? 0 : Math.min(index, images.length - 1);
   const active = images[safeIndex] ?? null;
@@ -284,10 +294,30 @@ export function WallPhotoViewer({
   assignFieldRef.current = assignField;
   const canMutateRef = useRef(canMutateNow);
   canMutateRef.current = canMutateNow;
+  const leavePromptRef = useRef(leavePrompt);
+  leavePromptRef.current = leavePrompt;
+
+  function isDraftDirty() {
+    const draft = draftRef.current;
+    const saved = savedTextRef.current;
+    return (
+      draft.title !== saved.title ||
+      draft.onPartNumber !== saved.onPartNumber ||
+      draft.description !== saved.description ||
+      draft.specialCase !== saved.specialCase
+    );
+  }
+
+  useLayoutEffect(() => {
+    onEditingChangeRef.current?.(editing);
+  }, [editing]);
 
   useEffect(() => {
     setIndex(0);
-    setEditing(canEdit && !previewing && isBlankDraft(note));
+    setEditing(
+      canEdit && !previewing && (startInEdit || isBlankDraft(note)),
+    );
+    setLeavePrompt(null);
     setAssignField(null);
     setMoreOpen(false);
     setCopied(null);
@@ -335,7 +365,7 @@ export function WallPhotoViewer({
   }, [note.id, editing, canEditFields, title]);
 
   async function persistText() {
-    if (!canMutateRef.current) return;
+    if (!canMutateRef.current) return false;
     const draft = draftRef.current;
     const saved = savedTextRef.current;
     const patch: WallPhotoSavePatch = {};
@@ -349,7 +379,7 @@ export function WallPhotoViewer({
     if (draft.specialCase !== saved.specialCase) {
       patch.specialCase = draft.specialCase;
     }
-    if (Object.keys(patch).length === 0) return;
+    if (Object.keys(patch).length === 0) return true;
     savedTextRef.current = {
       title: patch.title ?? saved.title,
       onPartNumber: patch.onPartNumber ?? saved.onPartNumber,
@@ -357,13 +387,44 @@ export function WallPhotoViewer({
       specialCase: patch.specialCase ?? saved.specialCase,
     };
     await onSave(patch);
+    return true;
   }
 
-  async function finishEditing() {
+  async function finishEditing(): Promise<boolean> {
+    if (!canMutateRef.current) {
+      if (isDraftDirty()) {
+        setLeavePrompt('done');
+        return false;
+      }
+      setEditing(false);
+      setAssignField(null);
+      setMoreOpen(false);
+      setLeavePrompt(null);
+      return true;
+    }
     await persistText();
     setEditing(false);
     setAssignField(null);
     setMoreOpen(false);
+    setLeavePrompt(null);
+    return true;
+  }
+
+  function discardDraft() {
+    setTitle(note.title);
+    setOnPartNumber(note.onPartNumber ?? '');
+    setDescription(note.description);
+    setSpecialCase(note.specialCase ?? '');
+    savedTextRef.current = {
+      title: note.title,
+      onPartNumber: note.onPartNumber ?? '',
+      description: note.description,
+      specialCase: note.specialCase ?? '',
+    };
+    setEditing(false);
+    setAssignField(null);
+    setMoreOpen(false);
+    setLeavePrompt(null);
   }
 
   function releaseHistoryTrap() {
@@ -379,16 +440,23 @@ export function WallPhotoViewer({
   }
 
   async function closeView(options?: { fromBack?: boolean }) {
-    if (editingRef.current) await finishEditing();
-    else await persistText();
+    if (editingRef.current && !canMutateRef.current && isDraftDirty()) {
+      setLeavePrompt('close');
+      return;
+    }
+    await persistText();
     if (!options?.fromBack) releaseHistoryTrap();
     onClose(draftRef.current);
   }
 
   async function openRelated(noteId: string) {
     if (noteId === note.id) return;
-    if (editingRef.current) await finishEditing();
-    else await persistText();
+    if (editingRef.current) {
+      const left = await finishEditing();
+      if (!left) return;
+    } else {
+      await persistText();
+    }
     onOpenRelated(noteId);
   }
 
@@ -407,16 +475,24 @@ export function WallPhotoViewer({
   function stepWall(delta: number) {
     if (!canStepWall || !onStepWall) return;
     void (async () => {
-      if (editingRef.current) await finishEditing();
-      else await persistText();
+      if (editingRef.current) {
+        const left = await finishEditing();
+        if (!left) return;
+      } else {
+        await persistText();
+      }
       onStepWall(delta);
     })();
   }
 
   async function openThisNote() {
     if (!previewing || !onOpenThisNote) return;
-    if (editingRef.current) await finishEditing();
-    else await persistText();
+    if (editingRef.current) {
+      const left = await finishEditing();
+      if (!left) return;
+    } else {
+      await persistText();
+    }
     onOpenThisNote();
   }
 
@@ -434,6 +510,10 @@ export function WallPhotoViewer({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (leavePromptRef.current) {
+          setLeavePrompt(null);
+          return;
+        }
         if (moreOpenRef.current) {
           setMoreOpen(false);
           return;
@@ -497,6 +577,11 @@ export function WallPhotoViewer({
       }
       if (moreOpenRef.current) {
         setMoreOpen(false);
+        history.pushState(marker, '');
+        return;
+      }
+      if (leavePromptRef.current) {
+        setLeavePrompt(null);
         history.pushState(marker, '');
         return;
       }
@@ -672,7 +757,7 @@ export function WallPhotoViewer({
                 <button
                   type="button"
                   className={styles.openThis}
-                  disabled={!editing && !canMutateNow}
+                  disabled={!editing && !canEnterEdit}
                   onClick={() => {
                     if (editing) void finishEditing();
                     else setEditing(true);
@@ -728,7 +813,7 @@ export function WallPhotoViewer({
                   ? `In collection ×${cartQuantity}`
                   : 'Add to collection'}
               </button>
-              {canMutateNow && (
+              {canEditFields && (
                 <>
                   <button
                     type="button"
@@ -823,16 +908,56 @@ export function WallPhotoViewer({
           {editLockHolder && (
             <p className={styles.lockBanner} role="status">
               <strong>{editLockHolder}</strong> is editing this note
+              {editing && isDraftDirty()
+                ? '. Your unsaved changes are still here.'
+                : null}
               {canTakeOverEditLock && onTakeOverEditLock && (
                 <button
                   type="button"
                   className={styles.takeOver}
                   disabled={takeOverBusy}
-                  onClick={() => onTakeOverEditLock()}
+                  onClick={() => {
+                    void (async () => {
+                      const result = await onTakeOverEditLock();
+                      if (result === false) return;
+                      setEditing(true);
+                    })();
+                  }}
                 >
                   Take over
                 </button>
               )}
+            </p>
+          )}
+          {leavePrompt && (
+            <p className={styles.lockBanner} role="alertdialog">
+              Unsaved changes will be lost if you leave Edit now.
+              <button
+                type="button"
+                className={styles.takeOver}
+                onClick={() => setLeavePrompt(null)}
+              >
+                Keep editing
+              </button>
+              <button
+                type="button"
+                className={styles.takeOver}
+                onClick={() => {
+                  const action = leavePrompt;
+                  discardDraft();
+                  if (action === 'close') {
+                    releaseHistoryTrap();
+                    onClose({
+                      title: note.title,
+                      onPartNumber: note.onPartNumber ?? '',
+                      description: note.description,
+                      specialCase: note.specialCase ?? '',
+                    });
+                  }
+                }}
+              >
+                Discard
+              </button>
             </p>
           )}
           {editLockChecking && (

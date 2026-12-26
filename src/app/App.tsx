@@ -407,6 +407,11 @@ export default function App({ session }: { session: Session | null }) {
   const [similarHubLabel, setSimilarHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
+  /** Open note is in Edit mode, so this client should hold the soft lock. */
+  const [noteEditing, setNoteEditing] = useState(false);
+  const noteEditingRef = useRef(false);
+  /** After Take over from reading mode, remount the viewer already in Edit. */
+  const [startNoteInEdit, setStartNoteInEdit] = useState(false);
   /** Note opened from the wall; browse order stays anchored here. */
   const [browseOriginId, setBrowseOriginId] = useState<string | null>(null);
   const browseOriginIdRef = useRef<string | null>(null);
@@ -1129,8 +1134,8 @@ export default function App({ session }: { session: Session | null }) {
   const previewingRelated = Boolean(
     browseOriginId && activeNoteId && browseOriginId !== activeNoteId,
   );
-  // Preview is look-only: skip the edit-lock claim so browsing related notes
-  // does not flash "Checking who is editing…" or take a lease on a glanced note.
+  // Preview is look-only: skip the edit-lock observe/claim so browsing related
+  // notes does not flash "Checking who is editing…" on a glanced note.
   const editLock = useNoteEditLock(
     previewingRelated ? null : (activeNote?.id ?? null),
     Boolean(
@@ -1139,11 +1144,13 @@ export default function App({ session }: { session: Session | null }) {
         isCloudConfigured() &&
         !previewingRelated,
     ),
+    Boolean(noteEditing && !previewingRelated),
   );
   const editLockedByOther = editLock.blockedByOther;
-  /** Authorship + soft lock: may mutate the currently open note. */
+  /** Authorship + Edit mode + soft lock: may mutate the currently open note. */
   const canMutateOpenNote =
     canEditActiveNote &&
+    noteEditing &&
     !editLockedByOther &&
     !editLock.checking &&
     !previewingRelated;
@@ -1248,6 +1255,12 @@ export default function App({ session }: { session: Session | null }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeNoteId]);
+  useEffect(() => {
+    if (activeNoteId != null && !previewingRelated) return;
+    noteEditingRef.current = false;
+    setNoteEditing(false);
+    setStartNoteInEdit(false);
+  }, [activeNoteId, previewingRelated]);
   const cartUnitCount = store.cartUnitCount(cartItems);
   const cartQuantities = useMemo(() => {
     const map: Record<string, number> = {};
@@ -1612,9 +1625,15 @@ export default function App({ session }: { session: Session | null }) {
       return;
     }
 
+    const sessionCanMutate =
+      canEditActiveNote &&
+      noteEditingRef.current &&
+      !editLockedByOther &&
+      !previewingRelated;
+
     // Merge editor draft into the active note for blank detection + wall UI
     // before background persist finishes (Done no longer awaits save).
-    if (canMutateOpenNote && activeNote && draft) {
+    if (sessionCanMutate && activeNote && draft) {
       const now = Date.now();
       const titleChanged = draft.title !== activeNote.title;
       const merged: NoteWithUrls = {
@@ -1649,7 +1668,7 @@ export default function App({ session }: { session: Session | null }) {
 
     // Don't junk a brand-new photo note while images are still uploading.
     if (
-      canMutateOpenNote &&
+      sessionCanMutate &&
       activeNote &&
       isBlankNote(activeNote) &&
       !(imageBusyNoteId === activeNote.id && imageBusyCount > 0)
@@ -2038,21 +2057,31 @@ export default function App({ session }: { session: Session | null }) {
     }
   }
 
-  async function handleTakeOverEditLock() {
+  async function handleTakeOverEditLock(): Promise<boolean> {
     const noteId = activeNoteId;
-    if (!noteId) return;
+    if (!noteId) return false;
+    const keepDraft = noteEditingRef.current;
     const next = await editLock.takeOver();
-    if (!next?.mine) return;
+    if (next && !next.mine) return false;
     try {
       const fresh = await store.getNote(noteId);
       if (fresh && activeNoteId === noteId) {
         applyNoteToState(fresh);
-        setEditorEpoch((n) => n + 1);
-        setNotice('Took over — loaded latest version');
+        if (!keepDraft) {
+          setStartNoteInEdit(true);
+          setEditorEpoch((n) => n + 1);
+        }
+        setNotice(
+          keepDraft
+            ? 'Took over — your unsaved changes are still here'
+            : 'Took over — loaded latest version',
+        );
       }
+      return true;
     } catch (err) {
       console.error('reload after take over failed', err);
       setNotice('Took over — could not reload latest version');
+      return true;
     }
   }
 
@@ -2739,6 +2768,10 @@ export default function App({ session }: { session: Session | null }) {
       // and a focused part-number field would otherwise swallow the picture.
       e.preventDefault();
       if (pasteContext.activeNoteId) {
+        if (!noteEditingRef.current) {
+          setNotice('Press Edit to add photos');
+          return;
+        }
         await handleAddImagesRef.current(images);
         return;
       }
@@ -3195,8 +3228,15 @@ export default function App({ session }: { session: Session | null }) {
           relatedNotes={originRelatedNotes}
           canEdit={canEditActiveNote && !activeNoteIsBinned}
           readOnly={editorReadOnly}
+          startInEdit={startNoteInEdit}
+          onEditingChange={(editing) => {
+            noteEditingRef.current = editing;
+            setNoteEditing(editing);
+            if (editing) setStartNoteInEdit(false);
+          }}
           canManageAsk={
             isAdmin &&
+            noteEditing &&
             !editLockedByOther &&
             !editLock.checking &&
             !activeNoteIsBinned &&
@@ -3219,7 +3259,7 @@ export default function App({ session }: { session: Session | null }) {
           editLockUncertain={editLock.claimFailed && canEditActiveNote}
           canTakeOverEditLock={canEditActiveNote && editLockedByOther}
           takeOverBusy={editLock.claiming}
-          onTakeOverEditLock={() => void handleTakeOverEditLock()}
+          onTakeOverEditLock={() => handleTakeOverEditLock()}
           onClose={(draft) => void handleCloseEditor(draft)}
           onSave={handleSaveMeta}
           onCreateLabel={handleCreateLabel}
