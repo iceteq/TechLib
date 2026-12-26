@@ -45,6 +45,8 @@ In Supabase → Authentication → URL configuration:
 - Site URL = that URL  
 - Redirect URLs = `https://your-subdomain.workers.dev/**`
 
+In **Authentication → Sign In / Providers → Email**, turn **off** “Confirm email” unless custom SMTP is configured. Hosted projects enable confirmation by default, and the built-in mailer then blocks new signups after 2 emails per hour.
+
 ## Optional: deploy from your PC
 
 ```bash

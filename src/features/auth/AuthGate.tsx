@@ -69,9 +69,7 @@ export function AuthGate({ children }: AuthGateProps) {
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Authentication failed';
-      setError(
-        /onitio\.com/i.test(message) ? SIGNUP_EMAIL_DENIED_MESSAGE : message,
-      );
+      setError(friendlyAuthError(message));
     } finally {
       setBusy(false);
     }
@@ -159,4 +157,16 @@ export function AuthGate({ children }: AuthGateProps) {
 export async function signOutCloud(): Promise<void> {
   if (!isCloudConfigured()) return;
   await getSupabase().auth.signOut();
+}
+
+function friendlyAuthError(message: string): string {
+  if (/onitio\.com/i.test(message)) return SIGNUP_EMAIL_DENIED_MESSAGE;
+  if (
+    /email rate limit exceeded/i.test(message) ||
+    /over_email_send_rate_limit/i.test(message) ||
+    /email address not authorized/i.test(message)
+  ) {
+    return 'Could not send the confirmation email. Ask a TechLib admin to finish Auth email setup, then try again.';
+  }
+  return message;
 }

@@ -15,8 +15,10 @@
 13. Run `supabase/migrations/009_team_reactions.sql` (team-visible reaction counts; cart stays personal)
 14. Run `supabase/migrations/010_library_member_labels.sql` (author labels on wall cards)
 15. Run `supabase/migrations/011_admin_taxonomy_mutate.sql` (only admins may rename/delete shared labels, types, stock; editors may still create)
-16. (Recommended) **Authentication → Providers → Email**:
-   turn **off** “Confirm email” so signup signs you in immediately
+16. **Authentication → Sign In / Providers → Email**:
+   turn **off** “Confirm email” so signup signs you in immediately.
+   Hosted Supabase projects turn confirmation **on** by default. With confirmation on, every signup sends mail through Supabase’s built-in mailer, which allows **2 emails per hour** for the whole project and only delivers to the Supabase organization’s team addresses. New `@onitio.com` users then fail with `email rate limit exceeded` or `Email address not authorized`.
+   Keep confirmation on only after custom SMTP (or the Send Email hook) is configured.
 17. Restart `npm run dev`, open the app, **Sign up once** with your email  
    - First account becomes **admin** of the shared library  
    - Later accounts join as **viewers** (browse only) until an admin promotes them to **editor** or **admin**  
@@ -33,3 +35,11 @@
 Without `.env`, the app still works in **local-only** IndexedDB mode (no login, no phone sync).
 
 Existing local notes are **not** migrated automatically yet — cloud starts empty for your account (unless you already created notes as the first/admin user).
+
+### Signup fails with “email rate limit exceeded”
+
+1. In Supabase, open **Authentication → Sign In / Providers → Email** and turn **off** “Confirm email”.
+2. Open **Authentication → Users**. Confirm or delete any leftover unconfirmed accounts from earlier signup attempts.
+3. Ask the new user to create the account again. New members join as viewers until an admin grants edit access.
+
+If you need confirmation emails in production, configure custom SMTP first, then raise the Auth email rate limit.
