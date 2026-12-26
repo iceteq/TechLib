@@ -797,7 +797,6 @@ export const NoteCard = memo(function NoteCard({
           </div>
           {onPartNumber ? (
             <p className={styles.onPart}>
-              <span>På delen</span>
               {highlightMatches(onPartNumber, searchQuery)}
             </p>
           ) : null}

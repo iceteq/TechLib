@@ -107,10 +107,6 @@
   width: 100%;
 }
 
-.onPart .kicker {
-  width: 100%;
-}
-
 .kicker {
   margin: 0;
   width: 100%;
@@ -169,10 +165,18 @@
   font-weight: 500;
 }
 
-.copied,
-.author {
+.copied {
   color: rgba(248, 250, 252, 0.78);
   font-size: 0.8rem;
+}
+
+.author {
+  flex-shrink: 0;
+  align-self: flex-end;
+  margin: auto 0 0;
+  color: rgba(248, 250, 252, 0.62);
+  font-size: 0.75rem;
+  text-align: right;
 }
 
 .barcode {
