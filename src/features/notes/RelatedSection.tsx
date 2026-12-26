@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type Ref } from 'react';
+import type { Ref } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { NoteType, NoteWithUrls } from '../../lib/types';
 import { noteTypePathLabel } from '../../lib/noteTypes';
@@ -23,8 +23,8 @@ interface RelatedSectionProps {
   onShowAllRelated?: () => void;
   onShowAllSimilar?: () => void;
   onShowAllUsedWith?: () => void;
-  similarPicker?: ReactNode;
-  usedWithPicker?: ReactNode;
+  onAddSimilar?: () => void;
+  onAddUsedWith?: () => void;
   sectionRef?: Ref<HTMLDivElement>;
   /** Brief pulse when jumped to from the part-number notice. */
   highlighted?: boolean;
@@ -51,16 +51,15 @@ export function RelatedSection({
   onShowAllRelated,
   onShowAllSimilar,
   onShowAllUsedWith,
-  similarPicker,
-  usedWithPicker,
+  onAddSimilar,
+  onAddUsedWith,
   sectionRef,
   highlighted = false,
   originNote = null,
   currentNoteId = null,
 }: RelatedSectionProps) {
-  const [adding, setAdding] = useState<'similar' | 'usedWith' | null>(null);
-  const canAddSimilar = Boolean(similarPicker) && !readOnly;
-  const canAddUsedWith = Boolean(usedWithPicker) && !readOnly;
+  const canAddSimilar = Boolean(onAddSimilar) && !readOnly;
+  const canAddUsedWith = Boolean(onAddUsedWith) && !readOnly;
   const showSimilar = similarNotes.length > 0 || canAddSimilar;
   const showUsedWith = usedWithNotes.length > 0 || canAddUsedWith;
   if (
@@ -110,10 +109,7 @@ export function RelatedSection({
               <button
                 type="button"
                 className={styles.addUsedWith}
-                onClick={() =>
-                  setAdding((open) => (open === 'similar' ? null : 'similar'))
-                }
-                aria-expanded={adding === 'similar'}
+                onClick={() => onAddSimilar?.()}
               >
                 <Plus size={14} />
                 Add similar
@@ -123,10 +119,7 @@ export function RelatedSection({
               <button
                 type="button"
                 className={styles.addUsedWith}
-                onClick={() =>
-                  setAdding((open) => (open === 'usedWith' ? null : 'usedWith'))
-                }
-                aria-expanded={adding === 'usedWith'}
+                onClick={() => onAddUsedWith?.()}
               >
                 <Plus size={14} />
                 Add used with
@@ -185,8 +178,6 @@ export function RelatedSection({
           })}
         </ul>
       )}
-      {canAddSimilar && adding === 'similar' ? similarPicker : null}
-      {canAddUsedWith && adding === 'usedWith' ? usedWithPicker : null}
     </div>
   );
 }
