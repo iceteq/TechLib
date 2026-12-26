@@ -65,7 +65,7 @@ import { noteTypeDeleteIds, noteTypePathLabel } from '../lib/noteTypes';
 import { loadRecentOpens, touchRecentOpen } from '../lib/recentOpens';
 import { compareWallNotes, sortWallNotes } from '../lib/sortWallNotes';
 import { noteActivityAt, patchBumpsWallActivity } from '../lib/noteActivity';
-import { buildNoteBrowseOrder } from '../lib/noteBrowseOrder';
+import { buildNoteBrowseOrder, wrapIndex } from '../lib/noteBrowseOrder';
 import {
   relatedIdsFromLinks,
   usedWithCountByNoteId,
@@ -458,12 +458,15 @@ export default function App({ session }: { session: Session | null }) {
     stockId: filterStockId,
   });
 
-  function openNote(noteId: string) {
-    if (activeNoteIdRef.current == null) {
-      wallScrollRestoreGen.current += 1;
+  function openNote(noteId: string, options?: { asOrigin?: boolean }) {
+    const viewerClosed = activeNoteIdRef.current == null;
+    if (viewerClosed || options?.asOrigin) {
+      if (viewerClosed) {
+        wallScrollRestoreGen.current += 1;
+        wallScrollYRef.current = window.scrollY;
+      }
       browseOriginIdRef.current = noteId;
       setBrowseOriginId(noteId);
-      wallScrollYRef.current = window.scrollY;
     }
     setActiveNoteId(noteId);
     // Wall hydrate may only have thumb URLs — upgrade for editor / lightbox.
@@ -1143,14 +1146,24 @@ export default function App({ session }: { session: Session | null }) {
       const note = notes.find((n) => n.id === id);
       return note ? noteMutable(note.createdBy) : false;
     });
-  const activeRelatedNotes = useMemo((): RelatedNoteEntry[] => {
-    if (!activeNoteId || !activeNote) return [];
-    const linkIds = relatedIdsFromLinks(noteLinks, activeNoteId);
-    const similarIds = relatedIdsFromLinks(similarLinks, activeNoteId);
+  const originNoteId = browseOriginId ?? activeNoteId;
+  const originNote =
+    (originNoteId
+      ? (notes.find((n) => n.id === originNoteId) ??
+        binnedNotes.find((n) => n.id === originNoteId) ??
+        null)
+      : null);
+  const previewingRelated = Boolean(
+    originNoteId && activeNoteId && originNoteId !== activeNoteId,
+  );
+  const originRelatedNotes = useMemo((): RelatedNoteEntry[] => {
+    if (!originNoteId || !originNote) return [];
+    const linkIds = relatedIdsFromLinks(noteLinks, originNoteId);
+    const similarIds = relatedIdsFromLinks(similarLinks, originNoteId);
     const partIds = relatedIdsByPartNumber(
       notes,
-      activeNoteId,
-      activeNote.title,
+      originNoteId,
+      originNote.title,
     );
     const partSet = new Set(partIds);
     const similarSet = new Set(similarIds);
@@ -1175,22 +1188,31 @@ export default function App({ session }: { session: Session | null }) {
         sensitivity: 'base',
       });
     });
-  }, [activeNoteId, activeNote, noteLinks, similarLinks, notes]);
+  }, [originNoteId, originNote, noteLinks, similarLinks, notes]);
   const browseIds = useMemo(() => {
-    const originId = browseOriginId ?? activeNoteId;
-    if (!originId) return [];
-    const ids = buildNoteBrowseOrder({
-      originId,
+    if (!originNoteId) return [];
+    return buildNoteBrowseOrder({
+      originId: originNoteId,
       notes,
       noteLinks,
       similarLinks,
       wallIds: visibleNotes.map((note) => note.id),
     });
-    if (activeNoteId && !ids.includes(activeNoteId)) {
-      return [...ids, activeNoteId];
-    }
-    return ids;
-  }, [activeNoteId, browseOriginId, noteLinks, similarLinks, notes, visibleNotes]);
+  }, [originNoteId, noteLinks, similarLinks, notes, visibleNotes]);
+  const wallIds = useMemo(
+    () => visibleNotes.map((note) => note.id),
+    [visibleNotes],
+  );
+  const canStepWall = Boolean(
+    originNoteId && wallIds.length > 1 && wallIds.includes(originNoteId),
+  );
+  function stepWall(delta: number) {
+    if (!canStepWall || !originNoteId) return;
+    const index = wallIds.indexOf(originNoteId);
+    if (index < 0) return;
+    const nextId = wallIds[wrapIndex(index, delta, wallIds.length)];
+    if (nextId) openNote(nextId, { asOrigin: true });
+  }
   useEffect(() => {
     if (activeNoteId != null) return;
     const originId = browseOriginIdRef.current;
@@ -1753,25 +1775,31 @@ export default function App({ session }: { session: Session | null }) {
     if (ids.length === 0) return;
 
     if (activeNoteId && ids.includes(activeNoteId)) {
-      const idx = visibleNotes.findIndex((n) => n.id === activeNoteId);
-      let nextId: string | null = null;
-      if (idx >= 0) {
-        for (let i = idx + 1; i < visibleNotes.length; i += 1) {
-          if (!ids.includes(visibleNotes[i].id)) {
-            nextId = visibleNotes[i].id;
-            break;
-          }
-        }
-        if (!nextId) {
-          for (let i = idx - 1; i >= 0; i -= 1) {
+      const originId = browseOriginIdRef.current;
+      if (originId && originId !== activeNoteId && !ids.includes(originId)) {
+        openNote(originId);
+      } else {
+        const idx = visibleNotes.findIndex((n) => n.id === activeNoteId);
+        let nextId: string | null = null;
+        if (idx >= 0) {
+          for (let i = idx + 1; i < visibleNotes.length; i += 1) {
             if (!ids.includes(visibleNotes[i].id)) {
               nextId = visibleNotes[i].id;
               break;
             }
           }
+          if (!nextId) {
+            for (let i = idx - 1; i >= 0; i -= 1) {
+              if (!ids.includes(visibleNotes[i].id)) {
+                nextId = visibleNotes[i].id;
+                break;
+              }
+            }
+          }
         }
+        if (nextId) openNote(nextId, { asOrigin: true });
+        else setActiveNoteId(null);
       }
-      if (nextId) openNote(nextId); else setActiveNoteId(null);
     }
 
     for (const id of ids) markLocalNoteTouch(id);
@@ -3146,7 +3174,7 @@ export default function App({ session }: { session: Session | null }) {
           noteTypes={noteTypes}
           stockLocations={stockLocations}
           notes={notes}
-          relatedNotes={activeRelatedNotes}
+          relatedNotes={originRelatedNotes}
           canEdit={canEditActiveNote && !activeNoteIsBinned}
           readOnly={editorReadOnly}
           canManageAsk={
@@ -3187,10 +3215,25 @@ export default function App({ session }: { session: Session | null }) {
           }
           onAddToCart={handleAddActiveToCart}
           onOpenRelated={(noteId) => openNote(noteId)}
-          onRemoveRelated={!editorReadOnly ? handleRemoveRelated : undefined}
-          onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
-          onAddSimilar={!editorReadOnly ? handleAddSimilar : undefined}
+          onRemoveRelated={
+            !editorReadOnly && !previewingRelated
+              ? handleRemoveRelated
+              : undefined
+          }
+          onAddUsedWith={
+            !editorReadOnly && !previewingRelated ? handleAddUsedWith : undefined
+          }
+          onAddSimilar={
+            !editorReadOnly && !previewingRelated ? handleAddSimilar : undefined
+          }
           browseIds={browseIds}
+          originNote={originNote}
+          previewing={previewingRelated}
+          onOpenThisNote={() => {
+            if (activeNoteId) openNote(activeNoteId, { asOrigin: true });
+          }}
+          onStepWall={stepWall}
+          canStepWall={canStepWall}
           onPartNumberCopied={() => {
             setLastCopiedNoteId(activeNote.id);
             setNotice('Part number copied');

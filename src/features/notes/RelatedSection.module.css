@@ -131,6 +131,11 @@
   color: var(--accent);
 }
 
+.openCurrent {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .thumb {
   display: block;
   flex: 0 0 auto;

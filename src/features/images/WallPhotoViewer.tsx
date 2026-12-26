@@ -120,8 +120,13 @@ interface WallPhotoViewerProps {
   onAddUsedWith?: (noteId: string) => Promise<void>;
   onAddSimilar?: (noteId: string) => Promise<void>;
   onPartNumberCopied?: (partNumber: string) => void;
-  /** Opened note, same part number, used-with, then the rest of the wall. */
+  /** Opened note, same part number, similar, then used-with. */
   browseIds?: string[];
+  originNote?: NoteWithUrls | null;
+  previewing?: boolean;
+  onOpenThisNote?: () => void;
+  onStepWall?: (delta: number) => void;
+  canStepWall?: boolean;
 }
 
 let noteViewTrapGeneration = 0;
@@ -172,6 +177,11 @@ export function WallPhotoViewer({
   onAddSimilar,
   onPartNumberCopied,
   browseIds = [],
+  originNote = null,
+  previewing = false,
+  onOpenThisNote,
+  onStepWall,
+  canStepWall = false,
 }: WallPhotoViewerProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -180,6 +190,7 @@ export function WallPhotoViewer({
   const overlayDismissRef = useRef(false);
   const ignorePopRef = useRef(false);
   const trapActiveRef = useRef(false);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const [index, setIndex] = useState(0);
   const [editing, setEditing] = useState(
     () => canEdit && isBlankDraft(note),
@@ -211,7 +222,13 @@ export function WallPhotoViewer({
     (a.title || '').localeCompare(b.title || '', undefined, {
       sensitivity: 'base',
     });
-  const draftPartIds = relatedIdsByPartNumber(notes, note.id, title);
+  const relationNote = previewing && originNote ? originNote : note;
+  const relationTitle = previewing && originNote ? originNote.title : title;
+  const draftPartIds = relatedIdsByPartNumber(
+    notes,
+    relationNote.id,
+    relationTitle,
+  );
   const samePartNotes = draftPartIds
     .map((id) => notesById.get(id))
     .filter((item): item is NoteWithUrls => item != null && item.deletedAt == null)
@@ -238,12 +255,14 @@ export function WallPhotoViewer({
   const browseIndex = browseIds.indexOf(note.id);
   const canBrowse = browseIds.length > 1;
   const relatedExcludeIds = useMemo(() => {
-    const ids = new Set<string>([note.id]);
+    const ids = new Set<string>([relationNote.id, note.id]);
     for (const item of samePartNotes) ids.add(item.id);
     for (const item of similarNotes) ids.add(item.id);
     for (const item of usedWithNotes) ids.add(item.id);
     return ids;
-  }, [note.id, samePartNotes, similarNotes, usedWithNotes]);
+  }, [note.id, relationNote.id, samePartNotes, similarNotes, usedWithNotes]);
+  const canEditRelated = canEditFields && !previewing;
+  const originTitle = (originNote?.title ?? '').trim() || 'the opened note';
 
   const savedTextRef = useRef({
     title: note.title,
@@ -380,6 +399,22 @@ export function WallPhotoViewer({
     setIndex((current) => (current + delta + images.length) % images.length);
   }
 
+  function stepWall(delta: number) {
+    if (!canStepWall || !onStepWall) return;
+    void (async () => {
+      if (editingRef.current) await finishEditing();
+      else await persistText();
+      onStepWall(delta);
+    })();
+  }
+
+  async function openThisNote() {
+    if (!previewing || !onOpenThisNote) return;
+    if (editingRef.current) await finishEditing();
+    else await persistText();
+    onOpenThisNote();
+  }
+
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (assignFieldRef.current) return;
@@ -408,12 +443,18 @@ export function WallPhotoViewer({
       }
       if (event.key === 'ArrowRight') {
         event.preventDefault();
-        if (images.length > 1) stepImage(1);
+        if (event.shiftKey) stepImage(1);
         else stepBrowse(1);
       } else if (event.key === 'ArrowLeft') {
         event.preventDefault();
-        if (images.length > 1) stepImage(-1);
+        if (event.shiftKey) stepImage(-1);
         else stepBrowse(-1);
+      } else if (event.key === 'ArrowDown') {
+        event.preventDefault();
+        stepWall(1);
+      } else if (event.key === 'ArrowUp') {
+        event.preventDefault();
+        stepWall(-1);
       }
     }
 
@@ -555,6 +596,18 @@ export function WallPhotoViewer({
           </button>
         )}
         <div className={styles.panel}>
+          {previewing && (
+            <div className={styles.previewBar}>
+              <p className={styles.previewLabel}>Related to {originTitle}</p>
+              <button
+                type="button"
+                className={styles.openThis}
+                onClick={() => void openThisNote()}
+              >
+                Open this note
+              </button>
+            </div>
+          )}
           <header className={styles.top}>
             <div className={styles.identity}>
               <p className={`${styles.kicker} ${styles.partKicker}`}>
@@ -787,7 +840,31 @@ export function WallPhotoViewer({
           )}
 
           <div className={styles.stage}>
-            <div className={styles.photoWrap}>
+            <div
+              className={styles.photoWrap}
+              onPointerDown={(event) => {
+                if (
+                  event.target instanceof HTMLElement &&
+                  event.target.closest('button')
+                ) {
+                  swipeRef.current = null;
+                  return;
+                }
+                swipeRef.current = { x: event.clientX, y: event.clientY };
+              }}
+              onPointerUp={(event) => {
+                const start = swipeRef.current;
+                swipeRef.current = null;
+                if (!start) return;
+                const dx = event.clientX - start.x;
+                const dy = event.clientY - start.y;
+                if (Math.abs(dx) < 48 || Math.abs(dx) <= Math.abs(dy)) return;
+                stepBrowse(dx < 0 ? 1 : -1);
+              }}
+              onPointerCancel={() => {
+                swipeRef.current = null;
+              }}
+            >
               {images.length > 1 && (
                 <>
                   <button
@@ -1074,7 +1151,8 @@ export function WallPhotoViewer({
           {(samePartNotes.length > 0 ||
             similarNotes.length > 0 ||
             usedWithNotes.length > 0 ||
-            (canEditFields && (onAddUsedWith || onAddSimilar)) ||
+            previewing ||
+            (canEditRelated && (onAddUsedWith || onAddSimilar)) ||
             SHOW_ASK) && (
           <div className={styles.below}>
             <RelatedSection
@@ -1082,11 +1160,20 @@ export function WallPhotoViewer({
               similarNotes={similarNotes}
               usedWithNotes={usedWithNotes}
               noteTypes={noteTypes}
-              readOnly={!canEditFields}
+              readOnly={!canEditRelated}
+              originNote={
+                samePartNotes.length > 0 ||
+                similarNotes.length > 0 ||
+                usedWithNotes.length > 0 ||
+                previewing
+                  ? (originNote ?? note)
+                  : null
+              }
+              currentNoteId={note.id}
               onOpen={(noteId) => void openRelated(noteId)}
-              onRemove={canEditFields ? onRemoveRelated : undefined}
+              onRemove={canEditRelated ? onRemoveRelated : undefined}
               similarPicker={
-                canEditFields && onAddSimilar ? (
+                canEditRelated && onAddSimilar ? (
                   <UsedWithPicker
                     notes={notes}
                     noteTypes={noteTypes}
@@ -1097,7 +1184,7 @@ export function WallPhotoViewer({
                 ) : undefined
               }
               usedWithPicker={
-                canEditFields && onAddUsedWith ? (
+                canEditRelated && onAddUsedWith ? (
                   <UsedWithPicker
                     notes={notes}
                     noteTypes={noteTypes}
@@ -1134,6 +1221,24 @@ export function WallPhotoViewer({
           </button>
         )}
       </div>
+      {canStepWall && (
+        <div className={styles.wallNav}>
+          <button
+            type="button"
+            className={styles.wallNavButton}
+            onClick={() => stepWall(-1)}
+          >
+            Previous wall note
+          </button>
+          <button
+            type="button"
+            className={styles.wallNavButton}
+            onClick={() => stepWall(1)}
+          >
+            Next wall note
+          </button>
+        </div>
+      )}
 
       {assignField && canEditFields && (
         <MetaAssignPopover

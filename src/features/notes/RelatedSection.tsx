@@ -28,9 +28,13 @@ interface RelatedSectionProps {
   sectionRef?: Ref<HTMLDivElement>;
   /** Brief pulse when jumped to from the part-number notice. */
   highlighted?: boolean;
+  /** Original note for this related set. Shown first when present. */
+  originNote?: NoteWithUrls | null;
+  currentNoteId?: string | null;
 }
 
-function kindLabel(kind: RelatedKind): string {
+function kindLabel(kind: RelatedKind | 'origin'): string {
+  if (kind === 'origin') return 'Opened note';
   if (kind === 'similar') return 'Similar';
   if (kind === 'usedWith') return 'Used with';
   return 'Same part number';
@@ -51,15 +55,28 @@ export function RelatedSection({
   usedWithPicker,
   sectionRef,
   highlighted = false,
+  originNote = null,
+  currentNoteId = null,
 }: RelatedSectionProps) {
   const [adding, setAdding] = useState<'similar' | 'usedWith' | null>(null);
   const canAddSimilar = Boolean(similarPicker) && !readOnly;
   const canAddUsedWith = Boolean(usedWithPicker) && !readOnly;
   const showSimilar = similarNotes.length > 0 || canAddSimilar;
   const showUsedWith = usedWithNotes.length > 0 || canAddUsedWith;
-  if (samePartNotes.length === 0 && !showSimilar && !showUsedWith) return null;
+  if (
+    samePartNotes.length === 0 &&
+    !showSimilar &&
+    !showUsedWith &&
+    originNote == null
+  ) {
+    return null;
+  }
 
-  const rowNotes: Array<{ note: NoteWithUrls; kind: RelatedKind }> = [
+  const rowNotes: Array<{
+    note: NoteWithUrls;
+    kind: RelatedKind | 'origin';
+  }> = [
+    ...(originNote ? [{ note: originNote, kind: 'origin' as const }] : []),
     ...samePartNotes.map((note) => ({ note, kind: 'samePart' as const })),
     ...similarNotes.map((note) => ({ note, kind: 'similar' as const })),
     ...usedWithNotes.map((note) => ({ note, kind: 'usedWith' as const })),
@@ -125,13 +142,15 @@ export function RelatedSection({
             const thumb = note.images[0];
             const title = note.title.trim() || 'No part number';
             const canUnlink = kind === 'similar' || kind === 'usedWith';
+            const current = currentNoteId === note.id;
             return (
               <li key={`${kind}:${note.id}`} className={styles.item}>
                 <button
                   type="button"
-                  className={styles.open}
+                  className={`${styles.open}${current ? ` ${styles.openCurrent}` : ''}`}
                   onClick={() => onOpen(note.id)}
                   title={title}
+                  aria-current={current ? 'true' : undefined}
                 >
                   <span className={styles.thumb} aria-hidden>
                     {thumb ? (

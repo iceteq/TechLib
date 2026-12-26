@@ -21,9 +21,9 @@ function orderByWallThenTitle(
 }
 
 /**
- * Browse order for the note opened from the wall:
+ * Related-set browse order for the note opened from the wall:
  * the opened note, other notes with the same part number, similar notes,
- * used-with notes, then the remaining notes currently on the wall.
+ * then used-with notes. Wall neighbors are a separate up/down axis.
  */
 export function buildNoteBrowseOrder(args: {
   originId: string;
@@ -39,7 +39,7 @@ export function buildNoteBrowseOrder(args: {
       .map((note) => [note.id, note]),
   );
   const origin = notesById.get(originId);
-  if (!origin) return wallIds.includes(originId) ? wallIds : [originId];
+  if (!origin) return wallIds.includes(originId) ? [originId] : [originId];
 
   const samePart = orderByWallThenTitle(
     relatedIdsByPartNumber(notes, originId, origin.title),
@@ -67,23 +67,10 @@ export function buildNoteBrowseOrder(args: {
     notesById,
   );
 
-  const seen = new Set<string>([originId, ...samePart, ...similar, ...usedWith]);
-  const wallRest: string[] = [];
-  const originWallIndex = wallIds.indexOf(originId);
-  if (originWallIndex >= 0) {
-    for (let step = 1; step < wallIds.length; step += 1) {
-      const id = wallIds[(originWallIndex + step) % wallIds.length];
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      wallRest.push(id);
-    }
-  } else {
-    for (const id of wallIds) {
-      if (seen.has(id)) continue;
-      seen.add(id);
-      wallRest.push(id);
-    }
-  }
+  return [originId, ...samePart, ...similar, ...usedWith];
+}
 
-  return [originId, ...samePart, ...similar, ...usedWith, ...wallRest];
+export function wrapIndex(index: number, delta: number, length: number): number {
+  if (length <= 0) return 0;
+  return (index + delta + length) % length;
 }
