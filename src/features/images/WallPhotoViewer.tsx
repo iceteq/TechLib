@@ -265,7 +265,6 @@ export function WallPhotoViewer({
     return ids;
   }, [note.id, relationNote.id, samePartNotes, similarNotes, usedWithNotes]);
   const canEditRelated = canEditFields && !previewing;
-  const originTitle = (originNote?.title ?? '').trim() || 'the opened note';
 
   const savedTextRef = useRef({
     title: note.title,
@@ -601,9 +600,6 @@ export function WallPhotoViewer({
         <div className={styles.panel}>
           <header className={styles.top}>
             <div className={styles.identity}>
-              <p className={`${styles.kicker} ${styles.partKicker}`}>
-                {previewing ? `Related to ${originTitle}` : 'Part number'}
-              </p>
               <div className={styles.partLine}>
                 <div className={styles.partRow}>
                   {editing ? (
@@ -703,15 +699,8 @@ export function WallPhotoViewer({
                   Open this note
                 </button>
               )}
-              {images.length > 0 && (
-                <span className={styles.counter}>
-                  {safeIndex + 1} / {images.length}
-                </span>
-              )}
               {browseLabel && (
-                <span className={`${styles.counter} ${styles.browseCounter}`}>
-                  {browseLabel}
-                </span>
+                <span className={styles.counter}>{browseLabel}</span>
               )}
               <button
                 type="button"
@@ -924,8 +913,10 @@ export function WallPhotoViewer({
                   {imageBusyCount > 0 ? 'Adding photo…' : 'No photo on this note'}
                 </p>
               )}
-              {browseLabel && (
-                <span className={styles.browseCount}>{browseLabel}</span>
+              {images.length > 0 && (
+                <span className={styles.photoCount}>
+                  {safeIndex + 1} / {images.length}
+                </span>
               )}
             </div>
 
