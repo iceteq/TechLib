@@ -579,7 +579,9 @@ export function WallPhotoViewer({
                 </span>
               )}
               {relatedLabel && (
-                <span className={styles.counter}>{relatedLabel}</span>
+                <span className={`${styles.counter} ${styles.relatedCounter}`}>
+                  {relatedLabel}
+                </span>
               )}
               <button
                 type="button"
@@ -829,7 +831,7 @@ export function WallPhotoViewer({
                   <strong>No labels</strong>
                 )}
               </div>
-              {images.length > 0 && (
+              {images.length > 0 && (note.photoSource || canEditFields) && (
                 <div className={styles.fact}>
                   <span>Photo source</span>
                   <span className={styles.photoSource}>

@@ -12,9 +12,10 @@
 .shell {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: stretch;
   gap: 0.45rem;
   width: min(1240px, 100%);
+  height: min(96dvh, 980px);
   max-height: min(96dvh, 980px);
   min-height: 0;
 }
@@ -29,8 +30,9 @@
   gap: 0.7rem;
   min-width: 0;
   min-height: 0;
-  max-height: min(96dvh, 980px);
-  overflow: auto;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
   color: #f8fafc;
 }
 
@@ -86,9 +88,10 @@
 
 .partInput {
   width: min(28rem, 100%);
-  padding: 0.15rem 0.4rem;
+  padding: 0.2rem 0.45rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   outline: none;
 }
 
@@ -114,6 +117,7 @@
 .counter {
   color: rgba(248, 250, 252, 0.78);
   font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .iconButton,
@@ -150,6 +154,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  align-self: center;
   gap: 0.15rem;
   width: 3.1rem;
   min-height: 5.5rem;
@@ -232,20 +237,24 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
   gap: 0.85rem;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
 }
 
 .photoWrap {
   position: relative;
   display: grid;
   place-items: center;
-  min-height: 220px;
+  min-height: 0;
   min-width: 0;
+  height: 100%;
 }
 
 .photo {
   width: 100%;
-  height: min(52dvh, 560px);
+  height: 100%;
+  max-height: 100%;
   object-fit: contain;
   border-radius: 12px;
 }
@@ -277,10 +286,16 @@
   flex-direction: column;
   gap: 0.65rem;
   min-width: 0;
+  min-height: 0;
+  max-height: 100%;
   padding: 0.75rem;
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.08);
   overflow: auto;
+}
+
+.facts > * {
+  flex-shrink: 0;
 }
 
 .fact {
@@ -288,7 +303,7 @@
   gap: 0.2rem;
 }
 
-.fact span {
+.fact > span {
   color: rgba(248, 250, 252, 0.66);
   font-size: 0.75rem;
 }
@@ -324,6 +339,7 @@
   padding: 0.15rem 0.2rem;
   border-radius: 999px;
   background: #ffffff;
+  color: #1f2328;
 }
 
 .specialInput {
@@ -339,7 +355,7 @@
 }
 
 .descriptionBlock {
-  min-height: 0;
+  flex-shrink: 0;
 }
 
 .description {
@@ -402,6 +418,9 @@
 }
 
 .below {
+  flex: 0 1 auto;
+  max-height: 28vh;
+  overflow: auto;
   padding: 0.75rem 0.85rem 0.9rem;
   border-radius: 12px;
   background: #f7f8fa;
@@ -453,14 +472,40 @@
     grid-area: panel;
     max-height: none;
     height: 100%;
+    overflow: auto;
   }
 
   .stage {
     grid-template-columns: 1fr;
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+
+  .photoWrap {
+    height: auto;
+    min-height: 180px;
   }
 
   .photo {
     height: min(38dvh, 360px);
+    max-height: min(38dvh, 360px);
+  }
+
+  .facts {
+    max-height: none;
+  }
+
+  .relatedCounter {
+    display: none;
+  }
+
+  .topActions {
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+
+  .below {
+    max-height: none;
   }
 
   .facts {
