@@ -56,6 +56,8 @@ create table if not exists public.notes (
   category_id text references public.note_types (id) on delete set null,
   special_case text not null default '',
   stock_id uuid references public.stock_locations (id) on delete set null,
+  -- True when a person chose this stock. Part-number guesses must not override it.
+  stock_manual boolean not null default false,
   -- Main photo source: po | pick | return (null = unset). See migration 012.
   photo_source text,
   pinned boolean not null default false,
@@ -91,6 +93,9 @@ alter table public.notes
 
 alter table public.notes
   add column if not exists on_part_number text not null default '';
+
+alter table public.notes
+  add column if not exists stock_manual boolean not null default false;
 
 -- Labels
 create table if not exists public.labels (

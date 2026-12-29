@@ -72,6 +72,7 @@ type NoteRow = {
   category: string;
   category_id: string | null;
   stock_id: string | null;
+  stock_manual?: boolean | null;
   photo_source?: string | null;
   special_case: string;
   pinned: boolean;
@@ -139,6 +140,7 @@ function noteFromRow(
     guidelineLines,
     categoryId: row.category_id ?? legacyCategoryToTypeId(row.category),
     stockId: row.stock_id ?? null,
+    stockManual: Boolean(row.stock_manual ?? row.stock_id),
     photoSource: parsePhotoSource(row.photo_source),
     specialCase: row.special_case ?? '',
     askItems: normalizeAskItems(row.ask_items),
@@ -458,6 +460,7 @@ async function hydrateRows(
       categoryId:
         row.category_id ?? legacyCategoryToTypeId(row.category),
       stockId: row.stock_id ?? null,
+      stockManual: Boolean(row.stock_manual ?? row.stock_id),
       photoSource: parsePhotoSource(row.photo_source),
       specialCase: row.special_case ?? '',
       askItems: normalizeAskItems(row.ask_items),
@@ -1205,6 +1208,7 @@ export async function createNote(input?: {
   guidelineLines?: GuidelineLine[];
   categoryId?: string | null;
   stockId?: string | null;
+  stockManual?: boolean;
   photoSource?: PhotoSource | null;
   specialCase?: string;
   labelIds?: string[];
@@ -1231,6 +1235,7 @@ export async function createNote(input?: {
       category: 'none',
       category_id: input?.categoryId ?? null,
       stock_id: input?.stockId ?? null,
+      stock_manual: input?.stockManual ?? Boolean(input?.stockId),
       photo_source: parsePhotoSource(input?.photoSource),
       special_case: input?.specialCase ?? '',
       ask_items: [],
@@ -1263,6 +1268,7 @@ export async function updateNote(
       | 'guidelineLines'
       | 'categoryId'
       | 'stockId'
+      | 'stockManual'
       | 'photoSource'
       | 'specialCase'
       | 'askItems'
@@ -1275,6 +1281,7 @@ export async function updateNote(
     labelIds,
     specialCase,
     stockId,
+    stockManual,
     categoryId,
     photoSource,
     guidelineLines,
@@ -1293,7 +1300,12 @@ export async function updateNote(
   if (rest.pinned !== undefined) update.pinned = rest.pinned;
   if (rest.archived !== undefined) update.archived = rest.archived;
   if (categoryId !== undefined) update.category_id = categoryId;
-  if (stockId !== undefined) update.stock_id = stockId;
+  if (stockId !== undefined) {
+    update.stock_id = stockId;
+    update.stock_manual = stockManual ?? stockId != null;
+  } else if (stockManual !== undefined) {
+    update.stock_manual = stockManual;
+  }
   if (photoSource !== undefined) {
     update.photo_source = parsePhotoSource(photoSource);
   }
@@ -1729,6 +1741,7 @@ export async function deleteStockLocation(id: string): Promise<void> {
     .from('notes')
     .update({
       stock_id: null,
+      stock_manual: false,
       updated_at: nowIso,
       // Clearing stock is a stock edit — bump wall order.
       activity_at: nowIso,
