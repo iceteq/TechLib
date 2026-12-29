@@ -1,8 +1,8 @@
--- Temporary: allow new auth signups from @outlook.com as well as @onitio.com.
+-- Temporary: allow new auth signups from @hotmail.com as well as @onitio.com.
 -- Grandfathered exception: anton.liampa@outlook.com (existing admin).
 -- Sign-in for existing users is unaffected (trigger is BEFORE INSERT only).
 -- To restore onitio-only signups, re-run 005_signup_domain_allowlist.sql
--- and set ALLOW_OUTLOOK_SIGNUP to false in src/lib/allowedSignupEmail.ts.
+-- and set ALLOW_HOTMAIL_SIGNUP to false in src/lib/allowedSignupEmail.ts.
 
 create or replace function public.enforce_signup_email_domain()
 returns trigger
@@ -19,14 +19,14 @@ begin
     return new;
   end if;
 
-  -- Exact domain only (rejects mail.onitio.com, mail.outlook.com, and multi-@ addresses).
+  -- Exact domain only (rejects mail.onitio.com, mail.hotmail.com, and multi-@ addresses).
   if local_part <> ''
-     and domain in ('onitio.com', 'outlook.com')
+     and domain in ('onitio.com', 'hotmail.com')
      and split_part(email_norm, '@', 3) = '' then
     return new;
   end if;
 
-  raise exception 'Signups are limited to @onitio.com and @outlook.com email addresses.'
+  raise exception 'Signups are limited to @onitio.com and @hotmail.com email addresses.'
     using errcode = 'check_violation';
 end;
 $$;

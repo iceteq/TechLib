@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
-  ALLOW_OUTLOOK_SIGNUP,
+  ALLOW_HOTMAIL_SIGNUP,
   isSignupEmailAllowed,
   SIGNUP_EMAIL_DENIED_MESSAGE,
 } from '../../lib/allowedSignupEmail';
@@ -71,7 +71,7 @@ export function AuthGate({ children }: AuthGateProps) {
       const message =
         err instanceof Error ? err.message : 'Authentication failed';
       setError(
-        /onitio\.com|outlook\.com/i.test(message)
+        /onitio\.com|hotmail\.com/i.test(message)
           ? SIGNUP_EMAIL_DENIED_MESSAGE
           : message,
       );
@@ -99,10 +99,10 @@ export function AuthGate({ children }: AuthGateProps) {
           <p className={styles.muted}>
             Sign in to browse the shared TechLib library. New accounts need an{' '}
             <strong>@onitio.com</strong>
-            {ALLOW_OUTLOOK_SIGNUP ? (
+            {ALLOW_HOTMAIL_SIGNUP ? (
               <>
                 {' '}
-                or <strong>@outlook.com</strong>
+                or <strong>@hotmail.com</strong>
               </>
             ) : null}{' '}
             email; an admin can grant edit access.
