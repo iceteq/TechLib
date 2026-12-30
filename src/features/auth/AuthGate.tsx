@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import {
+  ALLOW_HOTMAIL_SIGNUP,
   isSignupEmailAllowed,
   SIGNUP_EMAIL_DENIED_MESSAGE,
 } from '../../lib/allowedSignupEmail';
@@ -93,7 +94,14 @@ export function AuthGate({ children }: AuthGateProps) {
           </div>
           <p className={styles.muted}>
             Sign in to browse the shared TechLib library. New accounts need an{' '}
-            <strong>@onitio.com</strong> email; an admin can grant edit access.
+            <strong>@onitio.com</strong>
+            {ALLOW_HOTMAIL_SIGNUP ? (
+              <>
+                {' '}
+                or <strong>@hotmail.com</strong>
+              </>
+            ) : null}{' '}
+            email; an admin can grant edit access.
           </p>
           <label className={styles.field}>
             <span>Email</span>
@@ -160,7 +168,7 @@ export async function signOutCloud(): Promise<void> {
 }
 
 function friendlyAuthError(message: string): string {
-  if (/onitio\.com/i.test(message)) return SIGNUP_EMAIL_DENIED_MESSAGE;
+  if (/onitio\.com|hotmail\.com/i.test(message)) return SIGNUP_EMAIL_DENIED_MESSAGE;
   if (
     /email rate limit exceeded/i.test(message) ||
     /over_email_send_rate_limit/i.test(message) ||

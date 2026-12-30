@@ -15,16 +15,17 @@
 13. Run `supabase/migrations/009_team_reactions.sql` (team-visible reaction counts; cart stays personal)
 14. Run `supabase/migrations/010_library_member_labels.sql` (author labels on wall cards)
 15. Run `supabase/migrations/011_admin_taxonomy_mutate.sql` (only admins may rename/delete shared labels, types, stock; editors may still create)
-16. **Authentication → Sign In / Providers → Email**:
+16. Run `supabase/migrations/017_temp_allow_hotmail_signup.sql` (temporary: also allow `@hotmail.com` signups)
+17. **Authentication → Sign In / Providers → Email**:
    turn **off** “Confirm email” so signup signs you in immediately.
-   Hosted Supabase projects turn confirmation **on** by default. With confirmation on, every signup sends mail through Supabase’s built-in mailer, which allows **2 emails per hour** for the whole project and only delivers to the Supabase organization’s team addresses. New `@onitio.com` users then fail with `email rate limit exceeded` or `Email address not authorized`.
+   Hosted Supabase projects turn confirmation **on** by default. With confirmation on, every signup sends mail through Supabase’s built-in mailer, which allows **2 emails per hour** for the whole project and only delivers to the Supabase organization’s team addresses. New `@onitio.com` or `@hotmail.com` users then fail with `email rate limit exceeded` or `Email address not authorized`.
    Keep confirmation on only after custom SMTP (or the Send Email hook) is configured.
-17. Restart `npm run dev`, open the app, **Sign up once** with your email  
+18. Restart `npm run dev`, open the app, **Sign up once** with your email  
    - First account becomes **admin** of the shared library  
    - Later accounts join as **viewers** (browse only) until an admin promotes them to **editor** or **admin**  
    - **Editors** can create notes and change only their own notes/images; **admins** can change any  
    - **Editors** may create labels / types / stock; only **admins** may delete or rename that shared taxonomy  
-   - New signups must use an **`@onitio.com`** address (existing admin `anton.liampa@outlook.com` remains allowed)
+   - New signups must use an **`@onitio.com`** or **`@hotmail.com`** address (temporary Hotmail allow; existing admin `anton.liampa@outlook.com` remains allowed)
 
 ### Optional: AI Ask (admin only)
 

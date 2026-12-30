@@ -1,206 +1,189 @@
-import type { ReactNode, Ref } from 'react';
-import { X } from 'lucide-react';
+import type { Ref } from 'react';
+import { Plus, X } from 'lucide-react';
 import type { NoteType, NoteWithUrls } from '../../lib/types';
 import { noteTypePathLabel } from '../../lib/noteTypes';
 import { SignedImage } from '../images/SignedImage';
 import styles from './RelatedSection.module.css';
 
+export type RelatedKind = 'samePart' | 'similar' | 'usedWith';
+
 export type RelatedNoteEntry = {
   note: NoteWithUrls;
-  /** Same part number — not an explicit link; cannot unlink. */
-  auto: boolean;
+  kind: RelatedKind;
 };
-
-interface RelatedThumbListProps {
-  notes: NoteWithUrls[];
-  noteTypes: NoteType[];
-  readOnly?: boolean;
-  onOpen: (noteId: string) => void;
-  onRemove?: (noteId: string) => Promise<void>;
-  canUnlink?: boolean;
-}
-
-function RelatedThumbList({
-  notes,
-  noteTypes,
-  readOnly = false,
-  onOpen,
-  onRemove,
-  canUnlink = false,
-}: RelatedThumbListProps) {
-  if (notes.length === 0) return null;
-  return (
-    <ul className={styles.list}>
-      {notes.map((note) => {
-        const typeLabel = noteTypePathLabel(noteTypes, note.categoryId);
-        const thumb = note.images[0];
-        const title = note.title.trim() || 'No part number';
-        return (
-          <li key={note.id} className={styles.item}>
-            <button
-              type="button"
-              className={styles.open}
-              onClick={() => onOpen(note.id)}
-              title={title}
-            >
-              <span className={styles.thumb} aria-hidden>
-                {thumb ? (
-                  <SignedImage
-                    imageId={thumb.id}
-                    src={thumb.thumbUrl || thumb.url}
-                    alt=""
-                    draggable={false}
-                  />
-                ) : null}
-              </span>
-              <span className={styles.meta}>
-                <span className={styles.title}>{title}</span>
-                {typeLabel ? (
-                  <span className={styles.type}>{typeLabel}</span>
-                ) : null}
-              </span>
-            </button>
-            {!readOnly && canUnlink && onRemove && (
-              <button
-                type="button"
-                className={styles.unlink}
-                aria-label={`Unlink ${title}`}
-                onClick={() => void onRemove(note.id)}
-              >
-                <X size={14} />
-              </button>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-interface RelatedGroupProps {
-  label: string;
-  notes: NoteWithUrls[];
-  noteTypes: NoteType[];
-  readOnly?: boolean;
-  onOpen: (noteId: string) => void;
-  onRemove?: (noteId: string) => Promise<void>;
-  onShowAll?: () => void;
-  canUnlink?: boolean;
-  children?: ReactNode;
-  sectionRef?: Ref<HTMLDivElement>;
-  highlighted?: boolean;
-}
-
-function RelatedGroup({
-  label,
-  notes,
-  noteTypes,
-  readOnly = false,
-  onOpen,
-  onRemove,
-  onShowAll,
-  canUnlink = false,
-  children,
-  sectionRef,
-  highlighted = false,
-}: RelatedGroupProps) {
-  if (notes.length === 0 && !children) return null;
-
-  return (
-    <div
-      ref={sectionRef}
-      className={`${styles.section}${highlighted ? ` ${styles.highlighted}` : ''}`}
-      data-highlighted={highlighted ? 'true' : undefined}
-      style={
-        highlighted
-          ? {
-              border: '2px solid var(--accent)',
-              background: 'var(--accent-soft, rgba(26, 115, 232, 0.14))',
-              padding: '0.5rem 0.6rem 0.6rem',
-              marginLeft: '-0.6rem',
-              marginRight: '-0.6rem',
-              borderRadius: 12,
-            }
-          : undefined
-      }
-    >
-      <div className={styles.header}>
-        <p className={styles.label}>{label}</p>
-        {onShowAll && notes.length > 0 && (
-          <button type="button" className={styles.showAll} onClick={onShowAll}>
-            Show all on wall
-          </button>
-        )}
-      </div>
-      <RelatedThumbList
-        notes={notes}
-        noteTypes={noteTypes}
-        readOnly={readOnly}
-        onOpen={onOpen}
-        onRemove={onRemove}
-        canUnlink={canUnlink}
-      />
-      {children}
-    </div>
-  );
-}
 
 interface RelatedSectionProps {
   samePartNotes: NoteWithUrls[];
+  similarNotes: NoteWithUrls[];
   usedWithNotes: NoteWithUrls[];
   noteTypes: NoteType[];
   readOnly?: boolean;
   onOpen: (noteId: string) => void;
-  onRemove?: (noteId: string) => Promise<void>;
+  onRemove?: (noteId: string, kind: 'similar' | 'usedWith') => Promise<void>;
   onShowAllRelated?: () => void;
+  onShowAllSimilar?: () => void;
   onShowAllUsedWith?: () => void;
-  usedWithPicker?: ReactNode;
+  onAddSimilar?: () => void;
+  onAddUsedWith?: () => void;
   sectionRef?: Ref<HTMLDivElement>;
   /** Brief pulse when jumped to from the part-number notice. */
   highlighted?: boolean;
+  /** Original note for this related set. Shown first when present. */
+  originNote?: NoteWithUrls | null;
+  currentNoteId?: string | null;
+}
+
+function kindLabel(kind: RelatedKind | 'origin'): string {
+  if (kind === 'origin') return 'Opened note';
+  if (kind === 'similar') return 'Similar';
+  if (kind === 'usedWith') return 'Used with';
+  return 'Same part number';
 }
 
 export function RelatedSection({
   samePartNotes,
+  similarNotes,
   usedWithNotes,
   noteTypes,
   readOnly = false,
   onOpen,
   onRemove,
   onShowAllRelated,
+  onShowAllSimilar,
   onShowAllUsedWith,
-  usedWithPicker,
+  onAddSimilar,
+  onAddUsedWith,
   sectionRef,
   highlighted = false,
+  originNote = null,
+  currentNoteId = null,
 }: RelatedSectionProps) {
-  const showUsedWith = usedWithNotes.length > 0 || Boolean(usedWithPicker);
-  if (samePartNotes.length === 0 && !showUsedWith) return null;
+  const canAddSimilar = Boolean(onAddSimilar) && !readOnly;
+  const canAddUsedWith = Boolean(onAddUsedWith) && !readOnly;
+  const showSimilar = similarNotes.length > 0 || canAddSimilar;
+  const showUsedWith = usedWithNotes.length > 0 || canAddUsedWith;
+  if (
+    samePartNotes.length === 0 &&
+    !showSimilar &&
+    !showUsedWith &&
+    originNote == null
+  ) {
+    return null;
+  }
+
+  const rowNotes: Array<{
+    note: NoteWithUrls;
+    kind: RelatedKind | 'origin';
+  }> = [
+    ...(originNote ? [{ note: originNote, kind: 'origin' as const }] : []),
+    ...samePartNotes.map((note) => ({ note, kind: 'samePart' as const })),
+    ...similarNotes.map((note) => ({ note, kind: 'similar' as const })),
+    ...usedWithNotes.map((note) => ({ note, kind: 'usedWith' as const })),
+  ];
+  const showHeader =
+    Boolean(onShowAllRelated && samePartNotes.length > 0) ||
+    Boolean(onShowAllSimilar && similarNotes.length > 0) ||
+    Boolean(onShowAllUsedWith && usedWithNotes.length > 0) ||
+    canAddSimilar ||
+    canAddUsedWith;
 
   return (
-    <div className={styles.stack}>
-      <RelatedGroup
-        label="Same part number"
-        notes={samePartNotes}
-        noteTypes={noteTypes}
-        readOnly={readOnly}
-        onOpen={onOpen}
-        onShowAll={onShowAllRelated}
-        sectionRef={sectionRef}
-        highlighted={highlighted}
-      />
-      {showUsedWith && (
-        <RelatedGroup
-          label="Used with"
-          notes={usedWithNotes}
-          noteTypes={noteTypes}
-          readOnly={readOnly}
-          onOpen={onOpen}
-          onRemove={onRemove}
-          onShowAll={onShowAllUsedWith}
-          canUnlink
-        >
-          {usedWithPicker}
-        </RelatedGroup>
+    <div
+      ref={sectionRef}
+      className={`${styles.section}${highlighted ? ` ${styles.highlighted}` : ''}`}
+    >
+      {showHeader && (
+        <div className={styles.header}>
+          {onShowAllRelated && samePartNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllRelated}>
+              Show all on wall
+            </button>
+          )}
+          {onShowAllSimilar && similarNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllSimilar}>
+              Show similar on wall
+            </button>
+          )}
+          {onShowAllUsedWith && usedWithNotes.length > 0 && (
+            <button type="button" className={styles.showAll} onClick={onShowAllUsedWith}>
+              Show used with on wall
+            </button>
+          )}
+          {(canAddSimilar || canAddUsedWith) && (
+            <div className={styles.addActions}>
+              {canAddSimilar && (
+                <button
+                  type="button"
+                  className={styles.addUsedWith}
+                  onClick={() => onAddSimilar?.()}
+                >
+                  <Plus size={14} />
+                  Add similar
+                </button>
+              )}
+              {canAddUsedWith && (
+                <button
+                  type="button"
+                  className={styles.addUsedWith}
+                  onClick={() => onAddUsedWith?.()}
+                >
+                  <Plus size={14} />
+                  Add used with
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {rowNotes.length > 0 && (
+        <ul className={styles.list}>
+          {rowNotes.map(({ note, kind }) => {
+            const typeLabel = noteTypePathLabel(noteTypes, note.categoryId);
+            const thumb = note.images[0];
+            const title = note.title.trim() || 'No part number';
+            const canUnlink = kind === 'similar' || kind === 'usedWith';
+            const current = currentNoteId === note.id;
+            return (
+              <li key={`${kind}:${note.id}`} className={styles.item}>
+                <button
+                  type="button"
+                  className={`${styles.open}${current ? ` ${styles.openCurrent}` : ''}`}
+                  onClick={() => onOpen(note.id)}
+                  title={title}
+                  aria-current={current ? 'true' : undefined}
+                >
+                  <span className={styles.thumb} aria-hidden>
+                    {thumb ? (
+                      <SignedImage
+                        imageId={thumb.id}
+                        src={thumb.thumbUrl || thumb.url}
+                        alt=""
+                        draggable={false}
+                      />
+                    ) : null}
+                  </span>
+                  <span className={styles.meta}>
+                    <span className={styles.kind}>{kindLabel(kind)}</span>
+                    <span className={styles.title}>
+                      {title}
+                      {typeLabel ? ` · ${typeLabel}` : ''}
+                    </span>
+                  </span>
+                </button>
+                {!readOnly && canUnlink && onRemove && (
+                  <button
+                    type="button"
+                    className={styles.unlink}
+                    aria-label={`Unlink ${title}`}
+                    onClick={() => void onRemove(note.id, kind)}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

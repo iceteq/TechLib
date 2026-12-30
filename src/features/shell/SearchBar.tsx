@@ -38,11 +38,17 @@ export function SearchBar({
   const highlightTimer = useRef<number | null>(null);
   const undoTimer = useRef<number | null>(null);
   const [focused, setFocused] = useState(false);
+  const [multiMode, setMultiMode] = useState(() => orTerms.length > 0);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [listDraft, setListDraft] = useState('');
   const [recent, setRecent] = useState<string[]>(() => loadRecentSearches());
   const [highlightedTerm, setHighlightedTerm] = useState<string | null>(null);
   const [undoSnapshot, setUndoSnapshot] = useState<UndoSnapshot | null>(null);
+
+  // Restored sessions with chips belong in multi search.
+  useEffect(() => {
+    if (orTerms.length > 0) setMultiMode(true);
+  }, [orTerms.length]);
 
   useEffect(() => {
     setRecent(loadRecentSearches());
@@ -217,6 +223,7 @@ export function SearchBar({
       const previous = orTerms;
       onChange('');
       onOrTermsChange(terms);
+      setMultiMode(true);
       rememberList(terms);
       setPasteOpen(false);
       setFocused(false);
@@ -228,7 +235,7 @@ export function SearchBar({
       inputRef.current?.blur();
       return;
     }
-    if (hasOrTerms) {
+    if (multiMode) {
       addOrTerm(query);
       setFocused(false);
       inputRef.current?.focus();
@@ -255,8 +262,38 @@ export function SearchBar({
     inputRef.current?.focus();
   }
 
+  function enterMultiMode() {
+    setMultiMode(true);
+    setPasteOpen(false);
+    if (trimmed) {
+      addOrTerm(trimmed);
+    }
+    inputRef.current?.focus();
+  }
+
+  function leaveMultiMode() {
+    if (hasOrTerms) rememberList(orTerms);
+    clearUndo();
+    setHighlightedTerm(null);
+    onOrTermsChange([]);
+    setMultiMode(false);
+    setPasteOpen(false);
+    // Keep a typed draft as the next single search.
+    if (trimmed) commitRecent(trimmed);
+    inputRef.current?.focus();
+  }
+
+  function toggleMultiMode() {
+    if (multiMode) {
+      leaveMultiMode();
+      return;
+    }
+    enterMultiMode();
+  }
+
   function openPaste() {
     setListDraft(orTerms.length > 0 ? orTerms.join('\n') : trimmed);
+    setMultiMode(true);
     setPasteOpen(true);
     setFocused(false);
   }
@@ -267,6 +304,7 @@ export function SearchBar({
     const previous = orTerms;
     onChange('');
     onOrTermsChange(terms);
+    setMultiMode(true);
     rememberList(terms);
     setPasteOpen(false);
     setFocused(false);
@@ -287,10 +325,16 @@ export function SearchBar({
     }
   }
 
+  function handleInputChange(next: string) {
+    // Single search replaces the query; leftover chips would keep OR results.
+    if (!multiMode && hasOrTerms) onOrTermsChange([]);
+    onChange(next);
+  }
+
   return (
     <div className={styles.wrap} ref={wrapRef}>
       <div
-        className={`${styles.field}${hasOrTerms ? ` ${styles.fieldListActive}` : ''}`}
+        className={`${styles.field}${multiMode ? ` ${styles.fieldListActive}` : ''}`}
       >
         <Search size={16} className={styles.icon} aria-hidden />
         <input
@@ -298,7 +342,7 @@ export function SearchBar({
           className={styles.input}
           type="search"
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => handleInputChange(e.target.value)}
           onFocus={() => {
             setFocused(true);
             setPasteOpen(false);
@@ -306,36 +350,45 @@ export function SearchBar({
           onBlur={() => {
             // Delay so recent-chip clicks register before the panel closes.
             window.setTimeout(() => setFocused(false), 120);
-            if (!hasOrTerms && trimmed) commitRecent(trimmed);
+            if (!multiMode && trimmed) commitRecent(trimmed);
           }}
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
               if (value || hasOrTerms) {
                 clearValue();
+              } else if (multiMode) {
+                leaveMultiMode();
               } else {
                 inputRef.current?.blur();
               }
               return;
             }
-            if (e.key === 'Backspace' && !value && hasOrTerms) {
+            if (e.key === 'Backspace' && !value && multiMode && hasOrTerms) {
               e.preventDefault();
               removeLastOrTerm();
               return;
             }
             if (e.key === 'Enter' && trimmed) {
               e.preventDefault();
-              // Enter and Shift+Enter both commit a list term — no mode switch.
-              addOrTerm(trimmed);
-              return;
+              if (multiMode) {
+                addOrTerm(trimmed);
+                return;
+              }
+              commitRecent(trimmed);
+              inputRef.current?.blur();
             }
           }}
           placeholder={
-            hasOrTerms ? 'Add another part…' : 'Search part numbers…'
+            multiMode
+              ? hasOrTerms
+                ? 'Add another…'
+                : 'Add a part…'
+              : 'Search part numbers…'
           }
           aria-label={
-            hasOrTerms
-              ? 'Add part number to list search'
+            multiMode
+              ? 'Add part number to multi search'
               : 'Search part numbers and notes'
           }
           aria-autocomplete="list"
@@ -344,14 +397,26 @@ export function SearchBar({
         />
         <button
           type="button"
-          className={styles.listBtn}
-          onClick={() => addOrTerm(trimmed)}
-          disabled={!canAddTerm}
-          aria-label="Add search term to list"
-          title="Add to list"
+          className={`${styles.modeBtn}${multiMode ? ` ${styles.modeBtnActive}` : ''}`}
+          onClick={toggleMultiMode}
+          aria-label={multiMode ? 'Exit multi search' : 'Enter multi search'}
+          aria-pressed={multiMode}
+          title={multiMode ? 'Exit multi search' : 'Multi search'}
         >
-          <Plus size={15} />
+          Multi
         </button>
+        {multiMode && (
+          <button
+            type="button"
+            className={styles.listBtn}
+            onClick={() => addOrTerm(trimmed)}
+            disabled={!canAddTerm}
+            aria-label="Add search term to multi search"
+            title="Add to multi search"
+          >
+            <Plus size={15} />
+          </button>
+        )}
         <button
           type="button"
           className={`${styles.listBtn}${pasteOpen ? ` ${styles.listBtnActive}` : ''}`}
@@ -375,8 +440,8 @@ export function SearchBar({
         )}
       </div>
 
-      {(hasOrTerms || undoSnapshot) && (
-        <div className={styles.orChips} aria-label="List search terms">
+      {multiMode && (hasOrTerms || undoSnapshot) && (
+        <div className={styles.orChips} aria-label="Multi search terms">
           {hasOrTerms && (
             <span className={styles.orCount}>
               {orTerms.length} part{orTerms.length === 1 ? '' : 's'}
@@ -408,6 +473,12 @@ export function SearchBar({
             </button>
           )}
         </div>
+      )}
+
+      {multiMode && !hasOrTerms && !pasteOpen && (
+        <p className={styles.listModeHint}>
+          Press Enter to add each part. Paste a list anytime.
+        </p>
       )}
 
       {pasteOpen && (

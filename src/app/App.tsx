@@ -27,13 +27,14 @@ import { AppShell } from '../features/shell/AppShell';
 import { PresenceStrip } from '../features/shell/PresenceStrip';
 import { Sidebar } from '../features/shell/Sidebar';
 import { CollectionView } from '../features/notes/CollectionView';
-import { NoteEditor } from '../features/notes/NoteEditor';
+import { WallPhotoViewer } from '../features/images/WallPhotoViewer';
 import { NoteGrid } from '../features/notes/NoteGrid';
 import { PasteNotesDialog } from '../features/notes/PasteNotesDialog';
 import { ImportBurst } from '../features/notes/ImportBurst';
 import { UndoToast } from '../features/notes/UndoToast';
 import { EmptyBinDialog } from '../features/notes/EmptyBinDialog';
 import { SaveConflictDialog } from '../features/notes/SaveConflictDialog';
+import { StockChoiceDialog } from '../features/notes/StockChoiceDialog';
 import type {
   CartItem,
   Label,
@@ -65,9 +66,9 @@ import { noteTypeDeleteIds, noteTypePathLabel } from '../lib/noteTypes';
 import { loadRecentOpens, touchRecentOpen } from '../lib/recentOpens';
 import { compareWallNotes, sortWallNotes } from '../lib/sortWallNotes';
 import { noteActivityAt, patchBumpsWallActivity } from '../lib/noteActivity';
+import { buildNoteBrowseOrder, wrapIndex } from '../lib/noteBrowseOrder';
 import {
   relatedIdsFromLinks,
-  mergeRelatedIds,
   usedWithCountByNoteId,
 } from '../lib/noteLinks';
 import {
@@ -114,6 +115,10 @@ import { formatLockHolderLabel } from '../lib/noteEditLock';
 import { useNoteEditLock } from '../lib/useNoteEditLock';
 import { isNoteUpdateConflictError } from '../lib/noteUpdateConflict';
 import {
+  findStockLocationByName,
+  guessStockFromPartNumber,
+} from '../lib/stockFromPartNumber';
+import {
   mergeRemoteNotesIntoBin,
   mergeRemoteNotesIntoWall,
 } from '../lib/mergeRemoteNotes';
@@ -121,6 +126,7 @@ import { useLiveLibrarySync } from '../lib/useLiveLibrarySync';
 
 type NoteMetaPatch = {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   background?: NoteBackground;
   labelIds?: string[];
@@ -162,7 +168,9 @@ type UndoAction =
     }
   | { kind: 'cart-clear'; items: CartItem[] }
   | { kind: 'note-link'; pairs: NoteLink[] }
-  | { kind: 'note-unlink'; pairs: NoteLink[] };
+  | { kind: 'note-unlink'; pairs: NoteLink[] }
+  | { kind: 'similar-link'; pairs: NoteLink[] }
+  | { kind: 'similar-unlink'; pairs: NoteLink[] };
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -299,11 +307,21 @@ export default function App({ session }: { session: Session | null }) {
     null,
   );
   const [saveConflictBusy, setSaveConflictBusy] = useState(false);
-  /** Bumps to remount NoteEditor after Reload so drafts match server. */
+  const [stockChoice, setStockChoice] = useState<{
+    noteId: string;
+    partNumber: string;
+    customer: string;
+    incident: string;
+    installation: string;
+  } | null>(null);
+  const [stockChoiceBusy, setStockChoiceBusy] = useState(false);
+  /** Bumps to remount the open note view after Reload so drafts match server. */
   const [editorEpoch, setEditorEpoch] = useState(0);
   /** Serialize per-note saves so title+description blurs don't false-conflict. */
   const noteSaveChainRef = useRef(new Map<string, Promise<unknown>>());
   const knownUpdatedAtIsoRef = useRef(new Map<string, string>());
+  /** Local mode has no updatedAtIso — keep the latest ms version for queued saves. */
+  const knownUpdatedAtRef = useRef(new Map<string, number>());
   const canEdit = canEditLibrary(membership?.role);
   const isAdmin = isLibraryAdmin(membership?.role);
   const userId = membership?.userId;
@@ -369,8 +387,11 @@ export default function App({ session }: { session: Session | null }) {
   const [labels, setLabels] = useState<Label[]>([]);
   const [noteTypes, setNoteTypes] = useState<NoteType[]>([]);
   const [stockLocations, setStockLocations] = useState<StockLocation[]>([]);
+  const stockLocationsRef = useRef(stockLocations);
+  stockLocationsRef.current = stockLocations;
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
   const [noteLinks, setNoteLinks] = useState<NoteLink[]>([]);
+  const [similarLinks, setSimilarLinks] = useState<NoteLink[]>([]);
   const [reactions, setReactions] = useState<Reaction[]>([]);
   const initialSession = useMemo(() => loadFilterSession(), []);
   const [view, setView] = useState<NotesView>(initialSession.view);
@@ -397,8 +418,20 @@ export default function App({ session }: { session: Session | null }) {
   /** Wall filter: hub note plus its used-with neighbors. */
   const [usedWithHubId, setUsedWithHubId] = useState<string | null>(null);
   const [usedWithHubLabel, setUsedWithHubLabel] = useState<string | null>(null);
+  const [similarHubId, setSimilarHubId] = useState<string | null>(null);
+  const [similarHubLabel, setSimilarHubLabel] = useState<string | null>(null);
   const [activeNoteId, setActiveNoteId] = useState<string | null>(null);
   activeNoteIdRef.current = activeNoteId;
+  /** Open note is in Edit mode, so this client should hold the soft lock. */
+  const [noteEditing, setNoteEditing] = useState(false);
+  const noteEditingRef = useRef(false);
+  /** After Take over from reading mode, remount the viewer already in Edit. */
+  const [startNoteInEdit, setStartNoteInEdit] = useState(false);
+  /** Note opened from the wall; browse order stays anchored here. */
+  const [browseOriginId, setBrowseOriginId] = useState<string | null>(null);
+  const browseOriginIdRef = useRef<string | null>(null);
+  const wallScrollYRef = useRef<number | null>(null);
+  const wallScrollRestoreGen = useRef(0);
   /** Note ids waiting to pulse on the wall after a capture create. */
   const pendingWallPulseIds = useRef<Set<string>>(new Set());
   const [wallPulseNoteIds, setWallPulseNoteIds] = useState<string[]>([]);
@@ -445,8 +478,84 @@ export default function App({ session }: { session: Session | null }) {
     stockId: filterStockId,
   });
 
-  function openNote(noteId: string) {
-    setOpenedAtById((prev) => touchRecentOpen(noteId, prev));
+  async function ensureStockByName(name: string): Promise<StockLocation | null> {
+    const wanted = name.trim();
+    if (!wanted) return null;
+    const existing = findStockLocationByName(stockLocationsRef.current, wanted);
+    if (existing) return existing;
+    try {
+      const created = await store.createStockLocation(wanted);
+      const next = await store.listStockLocations();
+      stockLocationsRef.current = next;
+      setStockLocations(next);
+      return findStockLocationByName(next, wanted) ?? created;
+    } catch {
+      const next = await store.listStockLocations();
+      stockLocationsRef.current = next;
+      setStockLocations(next);
+      return findStockLocationByName(next, wanted) ?? null;
+    }
+  }
+
+  async function stockIdForPartNumber(
+    title: string,
+    fallbackStockId: string | null,
+  ): Promise<string | null> {
+    const guess = guessStockFromPartNumber(title);
+    if (guess.kind === 'stock') {
+      const location = await ensureStockByName(guess.stock);
+      return location?.id ?? null;
+    }
+    if (guess.kind === 'choice') return fallbackStockId;
+    // Unknown part numbers stay unset. Never guess 3209.
+    return title.trim() ? null : fallbackStockId;
+  }
+
+  async function applyStockNameToNote(noteId: string, stockName: string) {
+    const location = await ensureStockByName(stockName);
+    if (!location) {
+      setNotice('Could not set stock');
+      return;
+    }
+    const current = notesRef.current.find((note) => note.id === noteId);
+    if (!current || current.stockId === location.id) return;
+    const now = Date.now();
+    setNotes((prev) => {
+      const next = prev.map((note) =>
+        note.id === noteId
+          ? { ...note, stockId: location.id, activityAt: now }
+          : note,
+      );
+      return [...next].sort(compareWallNotes);
+    });
+    try {
+      markLocalNoteTouch(noteId);
+      const updated = await store.updateNote(noteId, { stockId: location.id });
+      if (updated) applyNoteToState(updated);
+      else {
+        setNotes((prev) =>
+          prev.map((note) => (note.id === noteId ? current : note)),
+        );
+        setNotice('Could not set stock');
+      }
+    } catch {
+      setNotes((prev) =>
+        prev.map((note) => (note.id === noteId ? current : note)),
+      );
+      setNotice('Could not set stock');
+    }
+  }
+
+  function openNote(noteId: string, options?: { asOrigin?: boolean }) {
+    const viewerClosed = activeNoteIdRef.current == null;
+    if (viewerClosed || options?.asOrigin) {
+      if (viewerClosed) {
+        wallScrollRestoreGen.current += 1;
+        wallScrollYRef.current = window.scrollY;
+      }
+      browseOriginIdRef.current = noteId;
+      setBrowseOriginId(noteId);
+    }
     setActiveNoteId(noteId);
     // Wall hydrate may only have thumb URLs — upgrade for editor / lightbox.
     void (async () => {
@@ -472,7 +581,6 @@ export default function App({ session }: { session: Session | null }) {
     })();
   }
 
-
   const refresh = useCallback(async () => {
     // Notes first so the wall + image signing can start without waiting on meta.
     const admin = isLibraryAdmin(membershipRef.current?.role);
@@ -486,6 +594,7 @@ export default function App({ session }: { session: Session | null }) {
       store.listStockLocations(),
       store.listCartItems(),
       store.listNoteLinks(),
+      store.listSimilarLinks(),
       SHOW_REACTIONS ? store.listAllReactions() : Promise.resolve([] as Reaction[]),
     ]);
 
@@ -551,6 +660,7 @@ export default function App({ session }: { session: Session | null }) {
       nextStock,
       nextCart,
       nextLinks,
+      nextSimilarLinks,
       nextReactions,
     ] = await metaPromise;
     setLabels(nextLabels);
@@ -558,6 +668,7 @@ export default function App({ session }: { session: Session | null }) {
     setStockLocations(nextStock);
     setCartItems(nextCart);
     setNoteLinks(nextLinks);
+    setSimilarLinks(nextSimilarLinks);
     setReactions(nextReactions);
   }, []);
 
@@ -604,12 +715,13 @@ export default function App({ session }: { session: Session | null }) {
 
   const refreshLibraryMeta = useCallback(async () => {
     try {
-      const [nextLabels, nextTypes, nextStock, nextLinks, nextReactions] =
+      const [nextLabels, nextTypes, nextStock, nextLinks, nextSimilarLinks, nextReactions] =
         await Promise.all([
           store.listLabels(),
           store.listNoteTypes(),
           store.listStockLocations(),
           store.listNoteLinks(),
+          store.listSimilarLinks(),
           SHOW_REACTIONS
             ? store.listAllReactions()
             : Promise.resolve([] as Reaction[]),
@@ -618,6 +730,7 @@ export default function App({ session }: { session: Session | null }) {
       setNoteTypes(nextTypes);
       setStockLocations(nextStock);
       setNoteLinks(nextLinks);
+      setSimilarLinks(nextSimilarLinks);
       if (SHOW_REACTIONS) setReactions(nextReactions);
     } catch (err) {
       console.error('live meta sync failed', err);
@@ -877,6 +990,7 @@ export default function App({ session }: { session: Session | null }) {
         categoryId: view === 'notes' ? filterCategoryId : null,
         stockId: view === 'notes' ? filterStockId : null,
         noteLinks,
+        similarLinks,
       },
     );
     if (relatedPartKey && view === 'notes') {
@@ -888,6 +1002,13 @@ export default function App({ session }: { session: Session | null }) {
       const ids = new Set([
         usedWithHubId,
         ...relatedIdsFromLinks(noteLinks, usedWithHubId),
+      ]);
+      filtered = filtered.filter((n) => ids.has(n.id));
+    }
+    if (similarHubId && view === 'notes') {
+      const ids = new Set([
+        similarHubId,
+        ...relatedIdsFromLinks(similarLinks, similarHubId),
       ]);
       filtered = filtered.filter((n) => ids.has(n.id));
     }
@@ -913,7 +1034,9 @@ export default function App({ session }: { session: Session | null }) {
     openedAtById,
     relatedPartKey,
     usedWithHubId,
+    similarHubId,
     noteLinks,
+    similarLinks,
   ]);
 
   useEffect(() => {
@@ -1040,6 +1163,13 @@ export default function App({ session }: { session: Session | null }) {
     return usedWithCountByNoteId(noteLinks, live);
   }, [notes, noteLinks]);
 
+  const similarCounts = useMemo(() => {
+    const live = new Set(
+      notes.filter((n) => n.deletedAt == null).map((n) => n.id),
+    );
+    return usedWithCountByNoteId(similarLinks, live);
+  }, [notes, similarLinks]);
+
   const searchHitReasonByNoteId = useMemo(() => {
     const hasQuery =
       Boolean(wallSearch.search.trim()) || wallSearch.orTerms.length > 0;
@@ -1052,9 +1182,9 @@ export default function App({ session }: { session: Session | null }) {
         note,
         wallSearch.search,
         wallSearch.orTerms,
-        { links: noteLinks, notesById },
+        { links: noteLinks, similarLinks, notesById },
       );
-      if (reason === 'usedWith' || reason === 'mentioned') {
+      if (reason === 'usedWith' || reason === 'similar' || reason === 'mentioned') {
         map[note.id] = reason;
       }
     }
@@ -1064,6 +1194,7 @@ export default function App({ session }: { session: Session | null }) {
     wallSearch.search,
     wallSearch.orTerms,
     noteLinks,
+    similarLinks,
     notes,
     binnedNotes,
     view,
@@ -1083,14 +1214,29 @@ export default function App({ session }: { session: Session | null }) {
       : null;
   const activeNoteIsBinned = activeNote?.deletedAt != null;
   const canEditActiveNote = noteMutable(activeNote?.createdBy);
+  const previewingRelated = Boolean(
+    browseOriginId && activeNoteId && browseOriginId !== activeNoteId,
+  );
+  // Preview is look-only: skip the edit-lock observe/claim so browsing related
+  // notes does not flash "Checking who is editing…" on a glanced note.
   const editLock = useNoteEditLock(
-    activeNote?.id ?? null,
-    Boolean(activeNote && canEditActiveNote && isCloudConfigured()),
+    previewingRelated ? null : (activeNote?.id ?? null),
+    Boolean(
+      activeNote &&
+        canEditActiveNote &&
+        isCloudConfigured() &&
+        !previewingRelated,
+    ),
+    Boolean(noteEditing && !previewingRelated),
   );
   const editLockedByOther = editLock.blockedByOther;
-  /** Authorship + soft lock: may mutate the currently open note. */
+  /** Authorship + Edit mode + soft lock: may mutate the currently open note. */
   const canMutateOpenNote =
-    canEditActiveNote && !editLockedByOther && !editLock.checking;
+    canEditActiveNote &&
+    noteEditing &&
+    !editLockedByOther &&
+    !editLock.checking &&
+    !previewingRelated;
   const canMutateOpenNoteRef = useRef(canMutateOpenNote);
   canMutateOpenNoteRef.current = canMutateOpenNote;
   const editorReadOnly = !canMutateOpenNote || activeNoteIsBinned;
@@ -1103,37 +1249,101 @@ export default function App({ session }: { session: Session | null }) {
       const note = notes.find((n) => n.id === id);
       return note ? noteMutable(note.createdBy) : false;
     });
-  const activeRelatedNotes = useMemo((): RelatedNoteEntry[] => {
-    if (!activeNoteId || !activeNote) return [];
-    const linkIds = relatedIdsFromLinks(noteLinks, activeNoteId);
+  const originNoteId = browseOriginId ?? activeNoteId;
+  const originNote =
+    (originNoteId
+      ? (notes.find((n) => n.id === originNoteId) ??
+        binnedNotes.find((n) => n.id === originNoteId) ??
+        null)
+      : null);
+  const originRelatedNotes = useMemo((): RelatedNoteEntry[] => {
+    if (!originNoteId || !originNote) return [];
+    const linkIds = relatedIdsFromLinks(noteLinks, originNoteId);
+    const similarIds = relatedIdsFromLinks(similarLinks, originNoteId);
     const partIds = relatedIdsByPartNumber(
       notes,
-      activeNoteId,
-      activeNote.title,
+      originNoteId,
+      originNote.title,
     );
-    const linkSet = new Set(linkIds);
-    const merged = mergeRelatedIds(linkIds, partIds);
+    const partSet = new Set(partIds);
+    const similarSet = new Set(similarIds);
     const byId = new Map(notes.map((n) => [n.id, n]));
-    return merged
-      .map((id) => {
-        const note = byId.get(id);
-        if (!note || note.deletedAt) return null;
-        return {
-          note,
-          auto: !linkSet.has(id),
-        } satisfies RelatedNoteEntry;
-      })
-      .filter((entry): entry is RelatedNoteEntry => entry != null)
-      .sort((a, b) => {
-        if (a.auto !== b.auto) return a.auto ? -1 : 1;
-        return (a.note.title || '').localeCompare(b.note.title || '', undefined, {
-          sensitivity: 'base',
-        });
+    const entries: RelatedNoteEntry[] = [];
+    const push = (id: string, kind: RelatedNoteEntry['kind']) => {
+      const note = byId.get(id);
+      if (!note || note.deletedAt) return;
+      entries.push({ note, kind });
+    };
+    for (const id of partIds) push(id, 'samePart');
+    for (const id of similarIds) {
+      if (!partSet.has(id)) push(id, 'similar');
+    }
+    for (const id of linkIds) {
+      if (!partSet.has(id) && !similarSet.has(id)) push(id, 'usedWith');
+    }
+    return entries.sort((a, b) => {
+      const rank = { samePart: 0, similar: 1, usedWith: 2 };
+      if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
+      return (a.note.title || '').localeCompare(b.note.title || '', undefined, {
+        sensitivity: 'base',
       });
-  }, [activeNoteId, activeNote, noteLinks, notes]);
-  const activeNavIndex = activeNoteId
-    ? visibleNotes.findIndex((n) => n.id === activeNoteId)
-    : -1;
+    });
+  }, [originNoteId, originNote, noteLinks, similarLinks, notes]);
+  const browseIds = useMemo(() => {
+    if (!originNoteId) return [];
+    return buildNoteBrowseOrder({
+      originId: originNoteId,
+      notes,
+      noteLinks,
+      similarLinks,
+      wallIds: visibleNotes.map((note) => note.id),
+    });
+  }, [originNoteId, noteLinks, similarLinks, notes, visibleNotes]);
+  const wallIds = useMemo(
+    () => visibleNotes.map((note) => note.id),
+    [visibleNotes],
+  );
+  const canStepWall = Boolean(
+    originNoteId && wallIds.length > 1 && wallIds.includes(originNoteId),
+  );
+  function stepWall(delta: number) {
+    if (!canStepWall || !originNoteId) return;
+    const index = wallIds.indexOf(originNoteId);
+    if (index < 0) return;
+    const nextId = wallIds[wrapIndex(index, delta, wallIds.length)];
+    if (nextId) openNote(nextId, { asOrigin: true });
+  }
+  useEffect(() => {
+    if (activeNoteId != null) return;
+    const originId = browseOriginIdRef.current;
+    const top = wallScrollYRef.current;
+    if (originId == null && top == null) return;
+    browseOriginIdRef.current = null;
+    setBrowseOriginId(null);
+    if (originId) {
+      setOpenedAtById((prev) => touchRecentOpen(originId, prev));
+    }
+    if (top == null) return;
+    const generation = wallScrollRestoreGen.current;
+    const restore = () => {
+      if (wallScrollRestoreGen.current !== generation) return;
+      window.scrollTo(0, top);
+    };
+    restore();
+    const frame = window.requestAnimationFrame(() => {
+      restore();
+      if (wallScrollRestoreGen.current === generation) {
+        wallScrollYRef.current = null;
+      }
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeNoteId]);
+  useEffect(() => {
+    if (activeNoteId != null && !previewingRelated) return;
+    noteEditingRef.current = false;
+    setNoteEditing(false);
+    setStartNoteInEdit(false);
+  }, [activeNoteId, previewingRelated]);
   const cartUnitCount = store.cartUnitCount(cartItems);
   const cartQuantities = useMemo(() => {
     const map: Record<string, number> = {};
@@ -1271,6 +1481,8 @@ export default function App({ session }: { session: Session | null }) {
     setRelatedPartLabel(null);
     setUsedWithHubId(null);
     setUsedWithHubLabel(null);
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
   }
 
   /** Leave the stock place; unpin unless only clearing temporary “No stock”. */
@@ -1304,7 +1516,8 @@ export default function App({ session }: { session: Session | null }) {
       !search.trim() &&
       orTerms.length === 0 &&
       relatedPartKey == null &&
-      usedWithHubId == null;
+      usedWithHubId == null &&
+      similarHubId == null;
     clearEphemeralFilters();
     if (onlyStock) leaveStock();
   }
@@ -1348,6 +1561,8 @@ export default function App({ session }: { session: Session | null }) {
     setRelatedPartLabel(partNumberLabel(title) || key);
     setUsedWithHubId(null);
     setUsedWithHubLabel(null);
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
     setActiveNoteId(null);
     setSidebarOpen(false);
   }
@@ -1360,6 +1575,20 @@ export default function App({ session }: { session: Session | null }) {
     leaveStock();
     setUsedWithHubId(note.id);
     setUsedWithHubLabel(partNumberLabel(note.title) || 'this part');
+    setSimilarHubId(null);
+    setSimilarHubLabel(null);
+    setActiveNoteId(null);
+    setSidebarOpen(false);
+  }
+
+  function showSimilarForNote(noteId: string) {
+    const note = notes.find((n) => n.id === noteId);
+    if (!note) return;
+    setView('notes');
+    clearEphemeralFilters();
+    leaveStock();
+    setSimilarHubId(note.id);
+    setSimilarHubLabel(partNumberLabel(note.title) || 'this part');
     setActiveNoteId(null);
     setSidebarOpen(false);
   }
@@ -1376,6 +1605,7 @@ export default function App({ session }: { session: Session | null }) {
   function isBlankNote(note: NoteWithUrls) {
     return (
       !note.title.trim() &&
+      !(note.onPartNumber ?? '').trim() &&
       !note.description.trim() &&
       note.images.length === 0 &&
       note.labelIds.length === 0 &&
@@ -1468,6 +1698,7 @@ export default function App({ session }: { session: Session | null }) {
 
   async function handleCloseEditor(draft?: {
     title: string;
+    onPartNumber: string;
     description: string;
     specialCase: string;
   }) {
@@ -1477,14 +1708,21 @@ export default function App({ session }: { session: Session | null }) {
       return;
     }
 
+    const sessionCanMutate =
+      canEditActiveNote &&
+      noteEditingRef.current &&
+      !editLockedByOther &&
+      !previewingRelated;
+
     // Merge editor draft into the active note for blank detection + wall UI
     // before background persist finishes (Done no longer awaits save).
-    if (canMutateOpenNote && activeNote && draft) {
+    if (sessionCanMutate && activeNote && draft) {
       const now = Date.now();
       const titleChanged = draft.title !== activeNote.title;
       const merged: NoteWithUrls = {
         ...activeNote,
         title: draft.title,
+        onPartNumber: draft.onPartNumber,
         description: draft.description,
         specialCase: draft.specialCase,
         // Keep wall position unless part number changed.
@@ -1513,7 +1751,7 @@ export default function App({ session }: { session: Session | null }) {
 
     // Don't junk a brand-new photo note while images are still uploading.
     if (
-      canMutateOpenNote &&
+      sessionCanMutate &&
       activeNote &&
       isBlankNote(activeNote) &&
       !(imageBusyNoteId === activeNote.id && imageBusyCount > 0)
@@ -1552,11 +1790,16 @@ export default function App({ session }: { session: Session | null }) {
     const meta = createMetaRef.current;
     try {
       for (const draft of drafts) {
+        const stockId = await stockIdForPartNumber(
+          draft.title,
+          meta.stockId ?? null,
+        );
         const note = await store.createNote({
           title: draft.title,
           description: draft.description,
           specialCase: draft.specialCase,
           ...meta,
+          stockId,
           labelIds: [],
         });
         createdIds.push(note.id);
@@ -1632,6 +1875,14 @@ export default function App({ session }: { session: Session | null }) {
       if (action.pairs.length === 0) return;
       setNoteLinks(await store.restoreNoteLinks(action.pairs));
       return;
+    } else if (action.kind === 'similar-link') {
+      if (action.pairs.length === 0) return;
+      setSimilarLinks(await store.removeSimilarLinks(action.pairs));
+      return;
+    } else if (action.kind === 'similar-unlink') {
+      if (action.pairs.length === 0) return;
+      setSimilarLinks(await store.restoreSimilarLinks(action.pairs));
+      return;
     }
     await refresh();
   }
@@ -1641,25 +1892,31 @@ export default function App({ session }: { session: Session | null }) {
     if (ids.length === 0) return;
 
     if (activeNoteId && ids.includes(activeNoteId)) {
-      const idx = visibleNotes.findIndex((n) => n.id === activeNoteId);
-      let nextId: string | null = null;
-      if (idx >= 0) {
-        for (let i = idx + 1; i < visibleNotes.length; i += 1) {
-          if (!ids.includes(visibleNotes[i].id)) {
-            nextId = visibleNotes[i].id;
-            break;
-          }
-        }
-        if (!nextId) {
-          for (let i = idx - 1; i >= 0; i -= 1) {
+      const originId = browseOriginIdRef.current;
+      if (originId && originId !== activeNoteId && !ids.includes(originId)) {
+        openNote(originId);
+      } else {
+        const idx = visibleNotes.findIndex((n) => n.id === activeNoteId);
+        let nextId: string | null = null;
+        if (idx >= 0) {
+          for (let i = idx + 1; i < visibleNotes.length; i += 1) {
             if (!ids.includes(visibleNotes[i].id)) {
               nextId = visibleNotes[i].id;
               break;
             }
           }
+          if (!nextId) {
+            for (let i = idx - 1; i >= 0; i -= 1) {
+              if (!ids.includes(visibleNotes[i].id)) {
+                nextId = visibleNotes[i].id;
+                break;
+              }
+            }
+          }
         }
+        if (nextId) openNote(nextId, { asOrigin: true });
+        else setActiveNoteId(null);
       }
-      if (nextId) openNote(nextId); else setActiveNoteId(null);
     }
 
     for (const id of ids) markLocalNoteTouch(id);
@@ -1668,17 +1925,12 @@ export default function App({ session }: { session: Session | null }) {
     await refresh();
   }
 
-  function handleNavigatePrev() {
-    if (activeNavIndex <= 0) return;
-    openNote(visibleNotes[activeNavIndex - 1].id);
-  }
-
-  function handleNavigateNext() {
-    if (activeNavIndex < 0 || activeNavIndex >= visibleNotes.length - 1) return;
-    openNote(visibleNotes[activeNavIndex + 1].id);
-  }
-
   function rememberNoteVersion(note: NoteWithUrls) {
+    const knownMs = knownUpdatedAtRef.current.get(note.id);
+    // A later save can still be holding an older render. Do not rewind the
+    // version that a finished save or image upload already recorded.
+    if (knownMs != null && note.updatedAt < knownMs) return;
+    knownUpdatedAtRef.current.set(note.id, note.updatedAt);
     if (note.updatedAtIso) {
       knownUpdatedAtIsoRef.current.set(note.id, note.updatedAtIso);
     }
@@ -1719,6 +1971,34 @@ export default function App({ session }: { session: Session | null }) {
     if (!current) return;
     rememberNoteVersion(current);
 
+    let pendingStockChoice: {
+      noteId: string;
+      partNumber: string;
+      customer: string;
+      incident: string;
+      installation: string;
+    } | null = null;
+    if (patch.title !== undefined && patch.stockId === undefined) {
+      const guess = guessStockFromPartNumber(patch.title);
+      if (guess.kind === 'stock') {
+        const location = await ensureStockByName(guess.stock);
+        if (location && location.id !== current.stockId) {
+          patch.stockId = location.id;
+        }
+      } else if (guess.kind === 'choice') {
+        pendingStockChoice = {
+          noteId,
+          partNumber: patch.title.trim() || patch.title,
+          customer: guess.customer,
+          incident: guess.incident,
+          installation: guess.installation,
+        };
+      } else if (patch.title.trim() && current.stockId) {
+        // Unknown part numbers must not keep a guessed or default stock.
+        patch.stockId = null;
+      }
+    }
+
     const undoPatch: NoteFieldPatch = {};
     if (patch.archived !== undefined) undoPatch.archived = patch.archived;
     if (patch.labelIds !== undefined) undoPatch.labelIds = patch.labelIds;
@@ -1740,6 +2020,9 @@ export default function App({ session }: { session: Session | null }) {
         return {
           ...n,
           ...(patch.title !== undefined ? { title: patch.title } : {}),
+          ...(patch.onPartNumber !== undefined
+            ? { onPartNumber: patch.onPartNumber }
+            : {}),
           ...(patch.description !== undefined
             ? { description: patch.description }
             : {}),
@@ -1781,7 +2064,9 @@ export default function App({ session }: { session: Session | null }) {
       try {
         const updated = await store.updateNote(noteId, patch, {
           expectedUpdatedAtIso: expectedIso,
-          expectedUpdatedAt: expectedIso ? undefined : current.updatedAt,
+          expectedUpdatedAt: expectedIso
+            ? undefined
+            : (knownUpdatedAtRef.current.get(noteId) ?? current.updatedAt),
         });
         if (!updated) {
           setNotes((prev) =>
@@ -1791,6 +2076,7 @@ export default function App({ session }: { session: Session | null }) {
           return;
         }
         applyNoteToState(updated);
+        if (pendingStockChoice) setStockChoice(pendingStockChoice);
         if (patch.labelIds) {
           setLabels(await store.listLabels());
         }
@@ -1888,21 +2174,31 @@ export default function App({ session }: { session: Session | null }) {
     }
   }
 
-  async function handleTakeOverEditLock() {
+  async function handleTakeOverEditLock(): Promise<boolean> {
     const noteId = activeNoteId;
-    if (!noteId) return;
+    if (!noteId) return false;
+    const keepDraft = noteEditingRef.current;
     const next = await editLock.takeOver();
-    if (!next?.mine) return;
+    if (next && !next.mine) return false;
     try {
       const fresh = await store.getNote(noteId);
       if (fresh && activeNoteId === noteId) {
         applyNoteToState(fresh);
-        setEditorEpoch((n) => n + 1);
-        setNotice('Took over — loaded latest version');
+        if (!keepDraft) {
+          setStartNoteInEdit(true);
+          setEditorEpoch((n) => n + 1);
+        }
+        setNotice(
+          keepDraft
+            ? 'Took over — your unsaved changes are still here'
+            : 'Took over — loaded latest version',
+        );
       }
+      return true;
     } catch (err) {
       console.error('reload after take over failed', err);
       setNotice('Took over — could not reload latest version');
+      return true;
     }
   }
 
@@ -2186,13 +2482,17 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   async function handleLinkNotes(noteIds: string[], hubId?: string) {
-    if (!canEdit) return;
+    if (!canEdit) {
+      throw new Error('Could not link that part');
+    }
     const ids = [...new Set(noteIds)].filter(Boolean);
-    if (ids.length < 2) return;
+    if (ids.length < 2) {
+      throw new Error('Could not link that part');
+    }
     const owned = isAdmin ? undefined : new Set(mutableNoteIdsAmong(ids));
     if (owned && owned.size === 0) {
       setNotice('You can only link notes you created');
-      return;
+      throw new Error('You can only link notes you created');
     }
     const { links, created } = await store.linkNotes(ids, {
       ...(owned ? { mutableNoteIds: owned } : {}),
@@ -2206,8 +2506,24 @@ export default function App({ session }: { session: Session | null }) {
     await replaceUndoAction({ kind: 'note-link', pairs: created });
   }
 
-  async function handleRemoveRelated(otherNoteId: string) {
+  async function handleRemoveRelated(
+    otherNoteId: string,
+    kind: 'similar' | 'usedWith',
+  ) {
     if (!canMutateOpenNote || !activeNoteId) return;
+    if (kind === 'similar') {
+      const before = similarLinks.find(
+        (l) =>
+          (l.noteIdA === activeNoteId && l.noteIdB === otherNoteId) ||
+          (l.noteIdB === activeNoteId && l.noteIdA === otherNoteId),
+      );
+      const links = await store.unlinkSimilarNotes(activeNoteId, otherNoteId);
+      setSimilarLinks(links);
+      if (before) {
+        await replaceUndoAction({ kind: 'similar-unlink', pairs: [before] });
+      }
+      return;
+    }
     const before = noteLinks.find(
       (l) =>
         (l.noteIdA === activeNoteId && l.noteIdB === otherNoteId) ||
@@ -2221,8 +2537,31 @@ export default function App({ session }: { session: Session | null }) {
   }
 
   async function handleAddUsedWith(otherNoteId: string) {
-    if (!canMutateOpenNote || !activeNoteId) return;
+    if (!canMutateOpenNote || !activeNoteId) {
+      throw new Error('Could not link that part');
+    }
     await handleLinkNotes([activeNoteId, otherNoteId]);
+  }
+
+  async function handleAddSimilar(otherNoteId: string) {
+    if (!canMutateOpenNote || !activeNoteId) {
+      throw new Error('Could not mark that part similar');
+    }
+    const ids = [activeNoteId, otherNoteId];
+    const owned = isAdmin ? undefined : new Set(mutableNoteIdsAmong(ids));
+    if (owned && owned.size === 0) {
+      setNotice('You can only link notes you created');
+      throw new Error('You can only link notes you created');
+    }
+    const { links, created } = await store.linkSimilarNotes(ids, {
+      ...(owned ? { mutableNoteIds: owned } : {}),
+    });
+    setSimilarLinks(links);
+    if (created.length === 0) {
+      setNotice('Already marked similar');
+      return;
+    }
+    await replaceUndoAction({ kind: 'similar-link', pairs: created });
   }
 
   async function handleUpdateNotes(
@@ -2546,6 +2885,10 @@ export default function App({ session }: { session: Session | null }) {
       // and a focused part-number field would otherwise swallow the picture.
       e.preventDefault();
       if (pasteContext.activeNoteId) {
+        if (!noteEditingRef.current) {
+          setNotice('Press Edit to add photos');
+          return;
+        }
         await handleAddImagesRef.current(images);
         return;
       }
@@ -2596,7 +2939,11 @@ export default function App({ session }: { session: Session | null }) {
                 : `Linked ${undoAction.pairs.length} connections`
               : undoAction.kind === 'note-unlink'
                 ? 'Unlinked notes'
-                : undoAction.message;
+                : undoAction.kind === 'similar-link'
+                  ? 'Marked notes similar'
+                  : undoAction.kind === 'similar-unlink'
+                    ? 'Removed similar link'
+                    : undoAction.message;
 
   const undoToastVisible =
     undoAction != null &&
@@ -2604,7 +2951,10 @@ export default function App({ session }: { session: Session | null }) {
       ? undoAction.before.length > 0
       : undoAction.kind === 'cart-clear'
         ? undoAction.items.length > 0
-        : undoAction.kind === 'note-link' || undoAction.kind === 'note-unlink'
+        : undoAction.kind === 'note-link' ||
+            undoAction.kind === 'note-unlink' ||
+            undoAction.kind === 'similar-link' ||
+            undoAction.kind === 'similar-unlink'
           ? undoAction.pairs.length > 0
           : undoAction.ids.length > 0);
 
@@ -2744,6 +3094,7 @@ export default function App({ session }: { session: Session | null }) {
           showTypeChip={viewPrefs.typeChip}
           showStock={viewPrefs.stock}
           onOpenNote={openNote}
+          onOpenPhoto={openNote}
           onPartNumberCopied={(noteId) => {
             setLastCopiedNoteId(noteId);
             setNotice('Part number copied');
@@ -2803,6 +3154,7 @@ export default function App({ session }: { session: Session | null }) {
           showStock={viewPrefs.stock}
           groupBy={viewPrefs.groupBy}
           onOpenNote={openNote}
+          onOpenPhoto={openNote}
           onCreateNote={canEdit ? () => void handleCreateNote() : undefined}
           onPasteNotes={canEdit ? () => setPasteOpen(true) : undefined}
           onBrowseNotes={() => {
@@ -2850,11 +3202,19 @@ export default function App({ session }: { session: Session | null }) {
           onShowRelated={showRelatedForNote}
           usedWithCountByNoteId={usedWithCounts}
           onShowUsedWith={showUsedWithForNote}
+          similarCountByNoteId={similarCounts}
+          onShowSimilar={showSimilarForNote}
           usedWithHubId={usedWithHubId}
           usedWithHubLabel={usedWithHubLabel}
           onClearUsedWith={() => {
             setUsedWithHubId(null);
             setUsedWithHubLabel(null);
+          }}
+          similarHubId={similarHubId}
+          similarHubLabel={similarHubLabel}
+          onClearSimilar={() => {
+            setSimilarHubId(null);
+            setSimilarHubLabel(null);
           }}
           searchHitReasonByNoteId={searchHitReasonByNoteId}
           onPartNumberCopied={(noteId) => {
@@ -2958,6 +3318,39 @@ export default function App({ session }: { session: Session | null }) {
         />
       )}
 
+      {stockChoice && (
+        <StockChoiceDialog
+          partNumber={stockChoice.partNumber}
+          customer={stockChoice.customer}
+          incident={stockChoice.incident}
+          installation={stockChoice.installation}
+          busy={stockChoiceBusy}
+          onIncident={() => {
+            const choice = stockChoice;
+            setStockChoiceBusy(true);
+            void applyStockNameToNote(choice.noteId, choice.incident).finally(
+              () => {
+                setStockChoiceBusy(false);
+                setStockChoice(null);
+              },
+            );
+          }}
+          onInstallation={() => {
+            const choice = stockChoice;
+            setStockChoiceBusy(true);
+            void applyStockNameToNote(choice.noteId, choice.installation).finally(
+              () => {
+                setStockChoiceBusy(false);
+                setStockChoice(null);
+              },
+            );
+          }}
+          onDismiss={() => {
+            if (!stockChoiceBusy) setStockChoice(null);
+          }}
+        />
+      )}
+
       {saveConflict && (
         <SaveConflictDialog
           holderHint={
@@ -2975,38 +3368,32 @@ export default function App({ session }: { session: Session | null }) {
       )}
 
       {activeNote && (
-        <NoteEditor
-          key={`${activeNote.id}-${editorEpoch}`}
-          readOnly={editorReadOnly}
-          canManageAsk={
-            isAdmin &&
-            !editLockedByOther &&
-            !editLock.checking &&
-            !activeNoteIsBinned
-          }
+        <WallPhotoViewer
+          key={editorEpoch}
           note={activeNote}
-          authorLabel={activeAuthorLabel}
           labels={labels}
           noteTypes={noteTypes}
           stockLocations={stockLocations}
-          showBarcodes={viewPrefs.barcodes}
-          navIndex={activeNavIndex}
-          navTotal={visibleNotes.length}
-          onNavigatePrev={handleNavigatePrev}
-          onNavigateNext={handleNavigateNext}
-          onClose={(draft) => void handleCloseEditor(draft)}
-          onSaveMeta={handleSaveMeta}
-          onAddImages={handleAddImages}
-          onRemoveImage={handleRemoveImage}
-          onReorderImages={handleReorderImages}
-          onDelete={handleDelete}
-          onRestore={
-            activeNoteIsBinned && isAdmin
-              ? handleRestoreActiveNote
-              : undefined
+          notes={notes}
+          relatedNotes={originRelatedNotes}
+          canEdit={canEditActiveNote && !activeNoteIsBinned}
+          readOnly={editorReadOnly}
+          startInEdit={startNoteInEdit}
+          onEditingChange={(editing) => {
+            noteEditingRef.current = editing;
+            setNoteEditing(editing);
+            if (editing) setStartNoteInEdit(false);
+          }}
+          canManageAsk={
+            isAdmin &&
+            noteEditing &&
+            !editLockedByOther &&
+            !editLock.checking &&
+            !activeNoteIsBinned &&
+            !previewingRelated
           }
-          onCreateLabel={handleCreateLabel}
-          onAddToCart={handleAddActiveToCart}
+          authorLabel={activeAuthorLabel}
+          showBarcodes={viewPrefs.barcodes}
           cartQuantity={cartQuantities[activeNote.id] ?? 0}
           sorted={SHOW_SORTED ? sortedNoteIds.has(activeNote.id) : false}
           onToggleSorted={
@@ -3017,20 +3404,49 @@ export default function App({ session }: { session: Session | null }) {
           imageBusyCount={
             imageBusyNoteId === activeNote.id ? imageBusyCount : 0
           }
-          notes={notes}
-          relatedNotes={activeRelatedNotes}
-          onOpenRelated={(noteId) => openNote(noteId)}
-          onRemoveRelated={!editorReadOnly ? handleRemoveRelated : undefined}
-          onAddUsedWith={!editorReadOnly ? handleAddUsedWith : undefined}
-          onShowAllRelated={showRelatedForPartNumber}
-          onShowAllUsedWith={showUsedWithForNote}
           editLockHolder={editLockHolderLabel}
           editLockChecking={editLock.checking && canEditActiveNote}
           editLockUncertain={editLock.claimFailed && canEditActiveNote}
           canTakeOverEditLock={canEditActiveNote && editLockedByOther}
           takeOverBusy={editLock.claiming}
-          onTakeOverEditLock={() => void handleTakeOverEditLock()}
-          onReloadRemoteChanges={() => setEditorEpoch((n) => n + 1)}
+          onTakeOverEditLock={() => handleTakeOverEditLock()}
+          onClose={(draft) => void handleCloseEditor(draft)}
+          onSave={handleSaveMeta}
+          onCreateLabel={handleCreateLabel}
+          onAddImages={handleAddImages}
+          onRemoveImage={handleRemoveImage}
+          onReorderImages={handleReorderImages}
+          onDelete={handleDelete}
+          onRestore={
+            activeNoteIsBinned && isAdmin
+              ? handleRestoreActiveNote
+              : undefined
+          }
+          onAddToCart={handleAddActiveToCart}
+          onOpenRelated={(noteId) => openNote(noteId)}
+          onRemoveRelated={
+            !editorReadOnly && !previewingRelated
+              ? handleRemoveRelated
+              : undefined
+          }
+          onAddUsedWith={
+            !editorReadOnly && !previewingRelated ? handleAddUsedWith : undefined
+          }
+          onAddSimilar={
+            !editorReadOnly && !previewingRelated ? handleAddSimilar : undefined
+          }
+          browseIds={browseIds}
+          originNote={originNote}
+          previewing={previewingRelated}
+          onOpenThisNote={() => {
+            if (activeNoteId) openNote(activeNoteId, { asOrigin: true });
+          }}
+          onStepWall={stepWall}
+          canStepWall={canStepWall}
+          onPartNumberCopied={() => {
+            setLastCopiedNoteId(activeNote.id);
+            setNotice('Part number copied');
+          }}
         />
       )}
     </AppShell>

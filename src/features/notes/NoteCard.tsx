@@ -60,6 +60,8 @@ function WallThumb({
   priority,
   badge,
   onVisibleWithoutUrl,
+  openLabel,
+  onOpenPhoto,
 }: {
   imageId: string;
   thumbUrl: string;
@@ -67,6 +69,8 @@ function WallThumb({
   priority: boolean;
   badge?: ReactNode;
   onVisibleWithoutUrl?: (imageId: string) => void;
+  openLabel?: string;
+  onOpenPhoto?: () => void;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
@@ -136,41 +140,57 @@ function WallThumb({
     return () => io.disconnect();
   }, [src, imageId, onVisibleWithoutUrl]);
 
+  const image = shownSrc ? (
+    <img
+      src={shownSrc}
+      alt=""
+      className={`${styles.image} ${loaded ? styles.imageLoaded : ''}`}
+      draggable={false}
+      loading={priority ? 'eager' : 'lazy'}
+      fetchPriority={priority ? 'high' : 'auto'}
+      decoding="async"
+      onLoad={(event) => {
+        if (event.currentTarget.naturalWidth > 0) setLoaded(true);
+      }}
+      onError={(event) => {
+        const el = event.currentTarget;
+        if (fullUrl && el.src !== fullUrl) {
+          setShownSrc(fullUrl);
+          setLoaded(false);
+          return;
+        }
+        const failedSrc = el.currentSrc || el.src;
+        if (
+          !failedSrc ||
+          failedSrc.startsWith('blob:') ||
+          failedSrc.startsWith('data:') ||
+          resignAttemptedRef.current.has(failedSrc)
+        ) {
+          return;
+        }
+        resignAttemptedRef.current.add(failedSrc);
+        requestImageResign(imageId);
+      }}
+    />
+  ) : null;
+
   return (
     <div ref={wrapRef} className={styles.imageWrap}>
-      {shownSrc ? (
-        <img
-          src={shownSrc}
-          alt=""
-          className={`${styles.image} ${loaded ? styles.imageLoaded : ''}`}
-          draggable={false}
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
-          decoding="async"
-          onLoad={(event) => {
-            if (event.currentTarget.naturalWidth > 0) setLoaded(true);
+      {onOpenPhoto ? (
+        <button
+          type="button"
+          className={styles.imageOpen}
+          aria-label={openLabel ?? 'View photo'}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenPhoto();
           }}
-          onError={(event) => {
-            const el = event.currentTarget;
-            if (fullUrl && el.src !== fullUrl) {
-              setShownSrc(fullUrl);
-              setLoaded(false);
-              return;
-            }
-            const failedSrc = el.currentSrc || el.src;
-            if (
-              !failedSrc ||
-              failedSrc.startsWith('blob:') ||
-              failedSrc.startsWith('data:') ||
-              resignAttemptedRef.current.has(failedSrc)
-            ) {
-              return;
-            }
-            resignAttemptedRef.current.add(failedSrc);
-            requestImageResign(imageId);
-          }}
-        />
-      ) : null}
+        >
+          {image}
+        </button>
+      ) : (
+        image
+      )}
       {badge}
     </div>
   );
@@ -196,6 +216,8 @@ interface NoteCardProps {
   showTypeChip: boolean;
   showStock: boolean;
   onOpen: (noteId: string) => void;
+  /** Open the larger wall photo view. Omitted while the card should only open the note. */
+  onOpenPhoto?: (noteId: string) => void;
   onToggleSelect: (noteId: string) => void;
   onEnterSelect: (noteId: string) => void;
   onRangeSelect: (noteId: string) => void;
@@ -222,6 +244,9 @@ interface NoteCardProps {
   /** Explicit used-with links (excluding self). Show when > 0. */
   usedWithCount?: number;
   onShowUsedWith?: (noteId: string) => void;
+  /** Explicit similar links (excluding self). Show when > 0. */
+  similarCount?: number;
+  onShowSimilar?: (noteId: string) => void;
   /** Why this card appeared in search results. */
   searchHitReason?: SearchHitReason | null;
   /** After tapping the part number copies it (host shows a toast / marker). */
@@ -263,6 +288,7 @@ export const NoteCard = memo(function NoteCard({
   showTypeChip,
   showStock,
   onOpen,
+  onOpenPhoto,
   onToggleSelect,
   onEnterSelect,
   onRangeSelect,
@@ -283,6 +309,8 @@ export const NoteCard = memo(function NoteCard({
   onShowRelated,
   usedWithCount = 0,
   onShowUsedWith,
+  similarCount = 0,
+  onShowSimilar,
   searchHitReason = null,
   onPartNumberCopied,
   partNumberCopied = false,
@@ -310,6 +338,7 @@ export const NoteCard = memo(function NoteCard({
   const noteLabels = labels.filter((l) => note.labelIds.includes(l.id));
   const stock = stockLocations.find((s) => s.id === note.stockId);
   const partNumber = note.title.trim();
+  const onPartNumber = (note.onPartNumber ?? '').trim();
   const title = partNumber || 'No part number';
   const noteType = noteTypeById(noteTypes, note.categoryId);
   const [assignField, setAssignField] = useState<MetaAssignField | null>(null);
@@ -572,6 +601,12 @@ export const NoteCard = memo(function NoteCard({
                 fullUrl={img.url}
                 priority={priorityImage}
                 onVisibleWithoutUrl={onRequestWallImageUrl}
+                openLabel={`View photo for ${title}`}
+                onOpenPhoto={
+                  onOpenPhoto && !selecting
+                    ? () => onOpenPhoto(note.id)
+                    : undefined
+                }
                 badge={
                   <>
                     {index === 0 &&
@@ -703,6 +738,24 @@ export const NoteCard = memo(function NoteCard({
                 ×{relatedCount}
               </button>
             )}
+            {similarCount > 0 && onShowSimilar && (
+              <button
+                type="button"
+                className={`${styles.relatedBtn} ${styles.usedWithBtn}`}
+                title={`Show ${similarCount} similar ${
+                  similarCount === 1 ? 'note' : 'notes'
+                }`}
+                aria-label={`Similar ${similarCount} ${
+                  similarCount === 1 ? 'note' : 'notes'
+                }`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onShowSimilar(note.id);
+                }}
+              >
+                similar {similarCount}
+              </button>
+            )}
             {usedWithCount > 0 && onShowUsedWith && (
               <button
                 type="button"
@@ -742,6 +795,11 @@ export const NoteCard = memo(function NoteCard({
               </span>
             )}
           </div>
+          {onPartNumber ? (
+            <p className={styles.onPart}>
+              {highlightMatches(onPartNumber, searchQuery)}
+            </p>
+          ) : null}
           {(showTypeChip || !noteType || showStock) && (
             <div
               className={styles.metaPrimary}
@@ -816,6 +874,9 @@ export const NoteCard = memo(function NoteCard({
         </div>
         {searchHitReason === 'usedWith' && (
           <p className={styles.searchReason}>used with</p>
+        )}
+        {searchHitReason === 'similar' && (
+          <p className={styles.searchReason}>similar</p>
         )}
         {searchHitReason === 'mentioned' && (
           <p className={styles.searchReason}>mentioned</p>

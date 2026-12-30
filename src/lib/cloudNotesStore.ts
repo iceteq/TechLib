@@ -63,6 +63,7 @@ type NoteRow = {
   owner_id: string;
   created_by: string;
   title: string;
+  on_part_number?: string | null;
   description: string;
   background: string;
   disposition: string;
@@ -131,6 +132,7 @@ function noteFromRow(
     id: row.id,
     createdBy: row.created_by || row.owner_id,
     title: row.title,
+    onPartNumber: row.on_part_number ?? '',
     description: row.description,
     background: row.background as NoteBackground,
     disposition: primaryDispositionFromLines(guidelineLines),
@@ -448,6 +450,7 @@ async function hydrateRows(
       id: row.id,
       createdBy: row.created_by || row.owner_id,
       title: row.title,
+      onPartNumber: row.on_part_number ?? '',
       description: row.description,
       background: row.background as NoteBackground,
       disposition: primaryDispositionFromLines(guidelineLines),
@@ -1195,6 +1198,7 @@ export async function listNotesChangedSince(
 
 export async function createNote(input?: {
   title?: string;
+  onPartNumber?: string;
   description?: string;
   background?: NoteBackground;
   disposition?: NoteDisposition;
@@ -1219,6 +1223,7 @@ export async function createNote(input?: {
       owner_id: ownerId,
       created_by: userId,
       title: input?.title ?? '',
+      on_part_number: input?.onPartNumber ?? '',
       description: input?.description ?? '',
       background: input?.background ?? 'default',
       disposition,
@@ -1248,6 +1253,7 @@ export async function updateNote(
     Pick<
       Note,
       | 'title'
+      | 'onPartNumber'
       | 'description'
       | 'background'
       | 'labelIds'
@@ -1281,6 +1287,7 @@ export async function updateNote(
     updated_at: nowIso,
   };
   if (rest.title !== undefined) update.title = rest.title;
+  if (rest.onPartNumber !== undefined) update.on_part_number = rest.onPartNumber;
   if (rest.description !== undefined) update.description = rest.description;
   if (rest.background !== undefined) update.background = rest.background;
   if (rest.pinned !== undefined) update.pinned = rest.pinned;
@@ -2009,6 +2016,102 @@ export async function removeNoteLinks(
     throwIf(error);
   }
   return listNoteLinks();
+}
+
+export async function listSimilarLinks(): Promise<NoteLink[]> {
+  await requireUserId();
+  const { data, error } = await getSupabase()
+    .from('note_similar_links')
+    .select('note_id_a, note_id_b');
+  throwIf(error);
+  return ((data ?? []) as NoteLinkRow[])
+    .map((row) => ({ noteIdA: row.note_id_a, noteIdB: row.note_id_b }))
+    .sort((a, b) => linkKey(a).localeCompare(linkKey(b)));
+}
+
+export async function linkSimilarNotes(
+  noteIds: string[],
+  options?: { mutableNoteIds?: ReadonlySet<string> },
+): Promise<{ links: NoteLink[]; created: NoteLink[] }> {
+  let pairs = pairsForLinkAction(noteIds);
+  const owned = options?.mutableNoteIds;
+  if (owned) {
+    pairs = pairs.filter(
+      (p) => owned.has(p.noteIdA) || owned.has(p.noteIdB),
+    );
+  }
+  if (pairs.length === 0) {
+    return { links: await listSimilarLinks(), created: [] };
+  }
+  await requireUserId();
+  const existing = await listSimilarLinks();
+  const existingKeys = new Set(existing.map(linkKey));
+  const created = pairs.filter((p) => !existingKeys.has(linkKey(p)));
+  if (created.length > 0) {
+    const { error } = await getSupabase().from('note_similar_links').upsert(
+      created.map((p) => ({
+        note_id_a: p.noteIdA,
+        note_id_b: p.noteIdB,
+      })),
+      { onConflict: 'note_id_a,note_id_b', ignoreDuplicates: true },
+    );
+    throwIf(error);
+  }
+  return { links: await listSimilarLinks(), created };
+}
+
+export async function unlinkSimilarNotes(
+  noteIdA: string,
+  noteIdB: string,
+): Promise<NoteLink[]> {
+  const pair = normalizeLinkPair(noteIdA, noteIdB);
+  if (!pair) return listSimilarLinks();
+  await requireUserId();
+  const { error } = await getSupabase()
+    .from('note_similar_links')
+    .delete()
+    .eq('note_id_a', pair.noteIdA)
+    .eq('note_id_b', pair.noteIdB);
+  throwIf(error);
+  return listSimilarLinks();
+}
+
+export async function restoreSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  await requireUserId();
+  const normalized = pairs
+    .map((p) => normalizeLinkPair(p.noteIdA, p.noteIdB))
+    .filter((p): p is NoteLink => Boolean(p));
+  if (normalized.length === 0) return listSimilarLinks();
+  const { error } = await getSupabase().from('note_similar_links').upsert(
+    normalized.map((p) => ({
+      note_id_a: p.noteIdA,
+      note_id_b: p.noteIdB,
+    })),
+    { onConflict: 'note_id_a,note_id_b', ignoreDuplicates: true },
+  );
+  throwIf(error);
+  return listSimilarLinks();
+}
+
+export async function removeSimilarLinks(
+  pairs: NoteLink[],
+): Promise<NoteLink[]> {
+  if (pairs.length === 0) return listSimilarLinks();
+  await requireUserId();
+  for (const raw of pairs) {
+    const pair = normalizeLinkPair(raw.noteIdA, raw.noteIdB);
+    if (!pair) continue;
+    const { error } = await getSupabase()
+      .from('note_similar_links')
+      .delete()
+      .eq('note_id_a', pair.noteIdA)
+      .eq('note_id_b', pair.noteIdB);
+    throwIf(error);
+  }
+  return listSimilarLinks();
 }
 
 // silence unused iso helper if tree-shaken awkwardly

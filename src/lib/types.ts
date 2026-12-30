@@ -100,6 +100,11 @@ export interface Note {
   createdBy: string;
   /** Warehouse part number (shown as “Part number” in the UI). */
   title: string;
+  /**
+   * Model or part number printed on the physical part.
+   * Shown as “På delen” in the UI. Empty when unset.
+   */
+  onPartNumber: string;
   description: string;
   background: NoteBackground;
   /**
@@ -194,7 +199,7 @@ export interface CartItem {
   addedAt: number;
 }
 
-/** Undirected related-note edge. Always stored with noteIdA < noteIdB. */
+/** Undirected note edge. Always stored with noteIdA < noteIdB. Used for used-with and similar links. */
 export interface NoteLink {
   noteIdA: string;
   noteIdB: string;

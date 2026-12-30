@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -32,8 +39,10 @@ import {
 import { childNoteTypes, rootNoteTypes } from '../../lib/noteTypes';
 import { dataTransferImageFiles } from '../../lib/imageFiles';
 import {
+  gridTrackCount,
   groupWallNotes,
   WALL_GROUP_PREVIEW_LIMIT,
+  wallGroupPreviewCount,
 } from '../../lib/groupWallNotes';
 import { resolveWallGroupBy, type WallGroupBy } from '../../lib/viewPrefs';
 import { SHOW_GUIDELINES } from '../../lib/config';
@@ -129,6 +138,8 @@ interface NoteGridProps {
   /** Wall clustering; forced flat while search is active. */
   groupBy?: WallGroupBy;
   onOpenNote: (noteId: string) => void;
+  /** Open the larger photo view for a wall card image. */
+  onOpenPhoto?: (noteId: string) => void;
   /** When false, hide create/select/assign flows (viewers). */
   canEdit?: boolean;
   /**
@@ -189,10 +200,17 @@ interface NoteGridProps {
   /** Used-with neighbor count by note id. */
   usedWithCountByNoteId?: Record<string, number>;
   onShowUsedWith?: (noteId: string) => void;
+  /** Similar neighbor count by note id. */
+  similarCountByNoteId?: Record<string, number>;
+  onShowSimilar?: (noteId: string) => void;
   /** Wall filter: show this note and its used-with neighbors. */
   usedWithHubId?: string | null;
   usedWithHubLabel?: string | null;
   onClearUsedWith?: () => void;
+  /** Wall filter: show this note and its similar neighbors. */
+  similarHubId?: string | null;
+  similarHubLabel?: string | null;
+  onClearSimilar?: () => void;
   /** Search hit reason by note id. */
   searchHitReasonByNoteId?: Record<string, SearchHitReason>;
   /** Toast / marker host: part number was copied from a wall card title. */
@@ -246,6 +264,7 @@ export function NoteGrid({
   showStock,
   groupBy = 'none',
   onOpenNote,
+  onOpenPhoto,
   canEdit = true,
   canMutateNote,
   onCreateNote,
@@ -276,9 +295,14 @@ export function NoteGrid({
   onShowRelated,
   usedWithCountByNoteId = {},
   onShowUsedWith,
+  similarCountByNoteId = {},
+  onShowSimilar,
   usedWithHubId = null,
   usedWithHubLabel = null,
   onClearUsedWith,
+  similarHubId = null,
+  similarHubLabel = null,
+  onClearSimilar,
   searchHitReasonByNoteId = {},
   onPartNumberCopied,
   lastCopiedNoteId = null,
@@ -312,6 +336,11 @@ export function NoteGrid({
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(
     () => new Set(),
   );
+  /** Collapsed groups show a full row, and at least the minimum preview count. */
+  const [groupPreviewCount, setGroupPreviewCount] = useState(
+    WALL_GROUP_PREVIEW_LIMIT,
+  );
+  const groupsRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -660,7 +689,7 @@ export function NoteGrid({
       filterCategoryId ||
       filterStockId ||
       hasSearch ||
-      relatedPartKey || usedWithHubId,
+      relatedPartKey || usedWithHubId || similarHubId,
   );
   /** Stock (or type) as a place — heading names it instead of “Filtered notes”. */
   const inStockPlace = Boolean(stockText);
@@ -678,6 +707,10 @@ export function NoteGrid({
     heading = relatedPartLabel
       ? `Same part # · ${relatedPartLabel}`
       : 'Same part number';
+  } else if (similarHubId) {
+    heading = similarHubLabel
+      ? `Similar · ${similarHubLabel}`
+      : 'Similar';
   } else if (usedWithHubId) {
     heading = usedWithHubLabel
       ? `Used with · ${usedWithHubLabel}`
@@ -740,6 +773,27 @@ export function NoteGrid({
       return next;
     });
   }, []);
+
+  useLayoutEffect(() => {
+    const root = groupsRef.current;
+    if (!root) return;
+
+    const measure = () => {
+      const grid = root.querySelector<HTMLElement>('[data-wall-grid]');
+      if (!grid) return;
+      const tracks = gridTrackCount(
+        getComputedStyle(grid).gridTemplateColumns,
+      );
+      if (tracks < 1) return;
+      const next = wallGroupPreviewCount(tracks);
+      setGroupPreviewCount((prev) => (prev === next ? prev : next));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [showGroupHeaders, wallGroups.length]);
   /** First couple of rows — eager thumb load (near-viewport for the rest). */
   const priorityImageIds = useMemo(() => {
     const ids = new Set<string>();
@@ -860,6 +914,17 @@ export function NoteGrid({
               <X size={14} />
             </button>
           )}
+          {similarHubId && onClearSimilar && (
+            <button
+              type="button"
+              className={`${styles.chip} ${styles.chipMeta}`}
+              onClick={onClearSimilar}
+              title="Clear similar filter"
+            >
+              Similar: {similarHubLabel || 'linked notes'}
+              <X size={14} />
+            </button>
+          )}
           {usedWithHubId && onClearUsedWith && (
             <button
               type="button"
@@ -947,6 +1012,7 @@ export function NoteGrid({
                 !hasSearch &&
                 !relatedPartKey &&
                 !usedWithHubId &&
+                !similarHubId &&
                 !statusText &&
                 !typeText &&
                 filterLabels.length === 0
@@ -958,6 +1024,7 @@ export function NoteGrid({
               !hasSearch &&
               !relatedPartKey &&
               !usedWithHubId &&
+              !similarHubId &&
               !statusText &&
               !typeText &&
               filterLabels.length === 0
@@ -985,13 +1052,13 @@ export function NoteGrid({
           )}
         </div>
       ) : showGroupHeaders ? (
-        <div className={styles.groups}>
+        <div className={styles.groups} ref={groupsRef}>
           {wallGroups.map((group) => {
-            const overflow = group.notes.length - WALL_GROUP_PREVIEW_LIMIT;
+            const overflow = group.notes.length - groupPreviewCount;
             const expanded = expandedGroupIds.has(group.id);
             const truncated = overflow > 0 && !expanded;
             const visibleNotes = truncated
-              ? group.notes.slice(0, WALL_GROUP_PREVIEW_LIMIT)
+              ? group.notes.slice(0, groupPreviewCount)
               : group.notes;
             return (
               <section
@@ -1011,6 +1078,7 @@ export function NoteGrid({
                 <div
                   id={`wall-group-grid-${group.id}`}
                   className={styles.grid}
+                  data-wall-grid=""
                 >
                   {visibleNotes.map((note) => (
                     <NoteCard
@@ -1032,6 +1100,7 @@ export function NoteGrid({
                       showTypeChip={showTypeChip}
                       showStock={showStockOnCards}
                       onOpen={onOpenNote}
+                      onOpenPhoto={onOpenPhoto}
                       onToggleSelect={canEdit ? toggleSelect : () => {}}
                       onEnterSelect={canEdit ? enterSelect : () => {}}
                       onRangeSelect={canEdit ? rangeSelect : () => {}}
@@ -1094,6 +1163,8 @@ export function NoteGrid({
                       onShowRelated={onShowRelated}
                       usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
                       onShowUsedWith={onShowUsedWith}
+                      similarCount={similarCountByNoteId[note.id] ?? 0}
+                      onShowSimilar={onShowSimilar}
                       searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
                       onPartNumberCopied={onPartNumberCopied}
                       partNumberCopied={lastCopiedNoteId === note.id}
@@ -1169,6 +1240,7 @@ export function NoteGrid({
               showTypeChip={showTypeChip}
               showStock={showStockOnCards}
               onOpen={onOpenNote}
+              onOpenPhoto={onOpenPhoto}
               onToggleSelect={canEdit ? toggleSelect : () => {}}
               onEnterSelect={canEdit ? enterSelect : () => {}}
               onRangeSelect={canEdit ? rangeSelect : () => {}}
@@ -1221,6 +1293,8 @@ export function NoteGrid({
               onShowRelated={onShowRelated}
               usedWithCount={usedWithCountByNoteId[note.id] ?? 0}
               onShowUsedWith={onShowUsedWith}
+              similarCount={similarCountByNoteId[note.id] ?? 0}
+              onShowSimilar={onShowSimilar}
               searchHitReason={searchHitReasonByNoteId[note.id] ?? null}
               onPartNumberCopied={onPartNumberCopied}
               partNumberCopied={lastCopiedNoteId === note.id}

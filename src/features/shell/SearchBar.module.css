@@ -30,6 +30,38 @@
   background: color-mix(in srgb, var(--accent-soft) 55%, var(--bg-elevated));
 }
 
+.modeBtn {
+  flex-shrink: 0;
+  padding: 0.18rem 0.5rem;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.2;
+}
+
+.modeBtn:hover {
+  background: rgba(31, 35, 40, 0.08);
+  color: var(--text);
+}
+
+.modeBtnActive,
+.modeBtnActive:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.listModeHint {
+  margin: 0.35rem 0 0;
+  padding: 0 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
 .icon {
   color: var(--text-muted);
   flex-shrink: 0;

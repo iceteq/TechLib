@@ -21,7 +21,7 @@ import { relatedIdsFromLinks } from './noteLinks';
 /** Rank for notes included only because they are used with a title hit. */
 export const USED_WITH_SEARCH_RANK = 65;
 
-export type SearchHitReason = 'part' | 'usedWith' | 'mentioned';
+export type SearchHitReason = 'part' | 'usedWith' | 'similar' | 'mentioned';
 
 function searchTokens(query: string): string[] {
   return query
@@ -82,6 +82,13 @@ function tokenSearchRank(
   if (title === token) return 100;
   if (title.startsWith(token)) return 90;
   if (title.includes(token)) return 80;
+
+  const onPart = (note.onPartNumber ?? '').trim().toLowerCase();
+  if (onPart) {
+    if (onPart === token) return 96;
+    if (onPart.startsWith(token)) return 86;
+    if (onPart.includes(token)) return 76;
+  }
 
   const description = note.description.toLowerCase();
   if (description.includes(token)) return 50;
@@ -188,6 +195,13 @@ function noteSearchRankAnd(
   if (title.startsWith(phrase)) return 95;
   if (title.includes(phrase)) return 90;
 
+  const onPart = (note.onPartNumber ?? '').trim().toLowerCase();
+  if (onPart) {
+    if (onPart === phrase) return 96;
+    if (onPart.startsWith(phrase)) return 91;
+    if (onPart.includes(phrase)) return 86;
+  }
+
   let total = 0;
   for (const token of tokens) {
     const rank = tokenSearchRank(
@@ -205,18 +219,24 @@ function noteSearchRankAnd(
   return Math.round(total / tokens.length);
 }
 
-function titleMatchesTerm(note: NoteWithUrls, term: string): boolean {
+function identifierMatchesTerm(value: string, term: string): boolean {
   const tokens = searchTokens(term);
   if (tokens.length === 0) return false;
-  const title = note.title.toLowerCase();
+  const hay = value.toLowerCase();
+  if (!hay) return false;
   const phrase = tokens.join(' ');
-  if (title === phrase || title.startsWith(phrase) || title.includes(phrase)) {
+  if (hay === phrase || hay.startsWith(phrase) || hay.includes(phrase)) {
     return true;
   }
-  return tokens.every((token) => title.includes(token));
+  return tokens.every((token) => hay.includes(token));
 }
 
-/** True when the part number / title itself matches the query. */
+function titleMatchesTerm(note: NoteWithUrls, term: string): boolean {
+  if (identifierMatchesTerm(note.title, term)) return true;
+  return identifierMatchesTerm(note.onPartNumber ?? '', term);
+}
+
+/** True when the part number, or the number on the part, matches the query. */
 export function noteTitleMatchesSearch(
   note: NoteWithUrls,
   query: string,
@@ -266,6 +286,7 @@ export function searchHitReason(
   orTerms: string[],
   options: {
     links: NoteLink[];
+    similarLinks?: NoteLink[];
     notesById: Map<string, NoteWithUrls>;
   },
 ): SearchHitReason | null {
@@ -276,6 +297,13 @@ export function searchHitReason(
     const neighbor = options.notesById.get(id);
     if (neighbor && noteTitleMatchesSearch(neighbor, query, orTerms)) {
       return 'usedWith';
+    }
+  }
+  const similarIds = relatedIdsFromLinks(options.similarLinks ?? [], note.id);
+  for (const id of similarIds) {
+    const neighbor = options.notesById.get(id);
+    if (neighbor && noteTitleMatchesSearch(neighbor, query, orTerms)) {
+      return 'similar';
     }
   }
   if (proseMentionsQuery(note, query, orTerms)) return 'mentioned';
@@ -328,21 +356,36 @@ export function filterNotes(
      * notes whose part number matches the query.
      */
     noteLinks?: NoteLink[];
+    /** When a search is active, also include similar neighbors of part hits. */
+    similarLinks?: NoteLink[];
   },
 ): NoteWithUrls[] {
   const orTerms = options.orTerms ?? [];
   const q = options.search.trim();
   const hasQuery = orTerms.length > 0 || Boolean(q);
-  const neighborIds =
-    hasQuery && options.noteLinks
-      ? usedWithNeighborIds(
-          notes,
-          options.noteLinks,
-          options.search,
-          orTerms,
-          options.view,
-        )
-      : new Set<string>();
+  const neighborIds = new Set<string>();
+  if (hasQuery && options.noteLinks) {
+    for (const id of usedWithNeighborIds(
+      notes,
+      options.noteLinks,
+      options.search,
+      orTerms,
+      options.view,
+    )) {
+      neighborIds.add(id);
+    }
+  }
+  if (hasQuery && options.similarLinks) {
+    for (const id of usedWithNeighborIds(
+      notes,
+      options.similarLinks,
+      options.search,
+      orTerms,
+      options.view,
+    )) {
+      neighborIds.add(id);
+    }
+  }
 
   const filtered = notes.filter((note) => {
     if (!noteInView(note, options.view)) return false;

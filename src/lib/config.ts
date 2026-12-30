@@ -47,3 +47,9 @@ export const SHOW_ONLINE_PRESENCE = true;
  * toggle). Follows SHOW_REACTIONS for now.
  */
 export const SHOW_SORTED = SHOW_REACTIONS;
+
+/**
+ * When false, the note Ask section is hidden. Saved questions stay in the
+ * note data; flip to true to show the section again.
+ */
+export const SHOW_ASK = false;
